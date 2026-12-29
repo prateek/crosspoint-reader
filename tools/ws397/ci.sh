@@ -32,7 +32,7 @@ case "${1-}" in
       exit 1
     fi
     trap 'rm platformio.local.ini' EXIT
-    sed '/^  ${simulator-base.build_flags}$/a\  -DCROSSINK_WS397=1' platformio.local.example.ini >platformio.local.ini
+    awk '{print} $0 == "  ${simulator-base.build_flags}" {print "  -DCROSSINK_WS397=1"}' platformio.local.example.ini >platformio.local.ini
     grep -q -- '-DCROSSINK_WS397=1' platformio.local.ini
     pio pkg install -e simulator
     python3 test/integration/ci/patch_simulator_package.py
@@ -49,7 +49,7 @@ case "${1-}" in
     compose up -d --wait
     python3 test/integration/seed/make_library.py
     python3 test/integration/seed/seed.py
-    python3 -u test/integration/harness/run_scenarios.py
+    python3 -u tools/ws397/integration.py
     ;;
   *) echo "Usage: bash $0 {firmware|host|simulator|integration}" >&2; exit 2 ;;
 esac

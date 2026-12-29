@@ -5,6 +5,16 @@ records only its own additions. Each release states the CrossInk version it is b
 on; for everything inherited from upstream, see the
 [CrossInk changelog](https://github.com/uxjulia/CrossInk/blob/main/CHANGELOG.md).
 
+## WS397 0.2.0 candidate · 2026-12-29
+
+Based on [CrossInk-Bookorbit v2.0.0+bookorbit.2](https://github.com/agosez/CrossInk-Bookorbit/commit/762246f904789b9ae8d70fa9691be85cc74e25d8) and CrossInk v2.0.0.
+The SDK pin is [ws397-sdk-v0.2.0-rc.1](https://github.com/prateek/freeink-sdk/tree/ws397-sdk-v0.2.0-rc.1) at `708e079e6a5595ccedfc064f6dfc3c56f434fab3`.
+
+### Added
+
+- Read on the Waveshare ESP32-S3-ePaper-3.97 with rocker navigation, BookOrbit Home, 20 MHz SDMMC and an illustrated sleep screen for books without covers.
+- Save regular, home and backup hotspot networks. Managed builds can install signed updates during powered sleep sync and send a device report on request. See [builds and releases](FORK.md).
+
 ## [v2.0.0+bookorbit.2] - 2026-12-01
 
 Based on CrossInk v2.0.0.

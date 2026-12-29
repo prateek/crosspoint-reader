@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 # A newer commit supersedes older PR validation; keep main pushes independent.
 concurrency:
@@ -45,7 +46,7 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: $/.github/actions/setup-platformio
+      - uses: ./.github/actions/setup-platformio
         with:
           cache-scope: cppcheck
 
@@ -88,7 +89,7 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: $/.github/actions/setup-platformio
+      - uses: ./.github/actions/setup-platformio
         with:
           cache-scope: ${{ matrix.environment }}
 

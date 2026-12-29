@@ -44,7 +44,7 @@ jobs:
           submodules: recursive
 
       # Resolve the action from this workflow's commit, even for older firmware sources.
-      - uses: $/.github/actions/setup-platformio
+      - uses: ./.github/actions/setup-platformio
         with:
           cache-scope: ${{ matrix.environment }}
 

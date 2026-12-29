@@ -51,6 +51,8 @@ SDK.
 
 ### Target Selection
 
+- `ws397` is the maintained Waveshare ESP32-S3 target. Use `bash tools/ws397/ci.sh firmware` for a public application. See [FORK.md](FORK.md) for all checks.
+
 - `default`: Xteink X3/X4, ESP32-C3, buttons, SPI SD, no touch/PSRAM/USB Drive.
 - `sticky`: reTerminal Sticky, ESP32-S3, touch, SPI SD, PSRAM framebuffer.
 - `x4-pro`: Xteink X4 Pro, ESP32-S3, touch, SDMMC, PSRAM framebuffer, and USB Drive capability.

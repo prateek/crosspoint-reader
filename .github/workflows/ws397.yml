@@ -25,11 +25,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Install toolchain
@@ -40,17 +40,50 @@ jobs:
           python3 -m pip install -r requirements.txt
       - run: bash tools/ws397/ci.sh "${{ matrix.stage }}"
       - if: matrix.stage == 'firmware'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ws397-public
           path: dist/
           if-no-files-found: error
       - if: matrix.stage == 'simulator'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ws397-screens
           path: build/screens/
           if-no-files-found: error
-      - name: Test BookOrbit integration
+
+      - name: Share the tested simulator with the isolated servers
         if: matrix.stage == 'simulator' && (inputs.integration || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request')
-        run: bash tools/ws397/ci.sh integration
+        uses: actions/upload-artifact@v7
+        with:
+          name: ws397-simulator
+          path: .pio/build/simulator/program
+          if-no-files-found: error
+          retention-days: 1
+
+  integration:
+    needs: check
+    if: inputs.integration || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: ws397-simulator
+          path: .pio/build/simulator
+      - name: Test BookOrbit integration
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ strategy.job-total }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev libssl-dev libwolfssl-dev
+          chmod +x .pio/build/simulator/program
+          bash tools/ws397/ci.sh integration

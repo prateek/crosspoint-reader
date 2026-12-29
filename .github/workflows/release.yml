@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   prepare-release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       release_version: ${{ steps.version.outputs.release_version }}
@@ -69,7 +70,7 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: $/.github/actions/setup-platformio
+      - uses: ./.github/actions/setup-platformio
         with:
           cache-scope: ${{ matrix.environment }}
 
