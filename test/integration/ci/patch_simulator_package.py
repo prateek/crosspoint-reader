@@ -144,6 +144,16 @@ def patch_env(env: str) -> None:
             '#define WEBSOCKETS_SERVER_CLIENT_MAX 5\n#endif\n', 1)):
         changed.append("WebSockets client limit")
 
+    # The Linux dummy video driver only exposes a software renderer. Without
+    # this fallback the simulator exits successfully but saves no screenshots.
+    if patch(src / "HalDisplay.cpp", "SDL_RENDERER_SOFTWARE", lambda t: t.replace(
+            "  sdl_renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);",
+            "  sdl_renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);\n"
+            "  if (!sdl_renderer) {\n"
+            "    sdl_renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);\n"
+            "  }", 1)):
+        changed.append("headless SDL fallback")
+
     if changed:
         print(f"[{env}] patched: {', '.join(changed)}")
     else:
