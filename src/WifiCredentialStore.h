@@ -7,9 +7,11 @@
 #include <string>
 #include <vector>
 
+enum class WifiRole : uint8_t { Normal, Hotspot, Home };
 struct WifiCredential {
   std::string ssid;
   std::string password;  // Plaintext in memory; obfuscated with hardware key on disk
+  WifiRole role = WifiRole::Normal;
 };
 
 struct WifiCredentialSummary {
@@ -49,6 +51,9 @@ class WifiCredentialStore : public PersistableStore<WifiCredentialStore> {
 
   // Credential management
   bool addCredential(const std::string& ssid, const std::string& password);
+  WifiRole roleFor(const std::string& ssid) const;
+  bool setHome(const std::string& ssid) { return cycleRole(ssid, true); }
+  bool cycleRole(const std::string& ssid, bool homeOnly = false);
   bool removeCredential(const std::string& ssid);
   std::optional<WifiCredential> findCredential(const std::string& ssid) const;
   std::optional<WifiCredential> getCredentialAt(size_t index) const;

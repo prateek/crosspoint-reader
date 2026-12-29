@@ -13,6 +13,8 @@ enum class ProcessResult {
   None,
   SyncActivity,
   ScreenshotRequested,
+  RefreshHome,
+  Sleep,
 };
 
 ProcessResult process(bool fileTransferAllowed);

@@ -735,6 +735,10 @@ void BookOrbitHomeUi::drawTitle(const int page) const {
   const char* heading = model.hasToday ? greeting(model.today) : tr(STR_HOME);
   if (model.hasToday && model.snapshot && model.snapshot->displayName[0] != '\0') {
     snprintf(title, sizeof(title), "%s, %s", heading, model.snapshot->displayName);
+#ifdef CROSSINK_WS397
+  } else if (SETTINGS.deviceName[0]) {
+    snprintf(title, sizeof(title), "%s, %s", heading, SETTINGS.deviceName);
+#endif
   } else {
     snprintf(title, sizeof(title), "%s", heading);
   }

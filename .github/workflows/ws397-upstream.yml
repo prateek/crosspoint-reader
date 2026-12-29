@@ -1,0 +1,77 @@
+name: Track WS397 upstreams
+on:
+  schedule:
+    - cron: '17 10 * * *'
+  workflow_dispatch:
+    inputs:
+      propose:
+        type: boolean
+        description: Open a review PR for a new application release
+        default: false
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.upstream.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ws397
+      - id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          app=agosez/CrossInk-Bookorbit
+          tag=$(gh api "repos/$app/releases/latest" --jq .tag_name)
+          sha=$(gh api "repos/$app/commits/$tag" --jq .sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags "https://github.com/$app.git" "$sha"
+          echo "Latest application release [$sha](https://github.com/$app/commit/$sha)" >> "$GITHUB_STEP_SUMMARY"
+          if ! git merge-base --is-ancestor "$sha" HEAD; then
+            echo "revision=$sha" >> "$GITHUB_OUTPUT"
+          fi
+          pin=$(git rev-parse HEAD:freeink-sdk)
+          sdk=$(gh api repos/Free-Ink/freeink-sdk/commits/main --jq .sha)
+          fork=$(gh api repos/prateek/freeink-sdk/commits/ws397 --jq .sha)
+          [[ "$sdk" =~ ^[0-9a-f]{40}$ && "$fork" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags https://github.com/prateek/freeink-sdk.git "$pin" "$fork"
+          git fetch --no-tags https://github.com/Free-Ink/freeink-sdk.git "$sdk"
+          echo "SDK pin [$pin](https://github.com/prateek/freeink-sdk/commit/$pin)" >> "$GITHUB_STEP_SUMMARY"
+          if ! git merge-base --is-ancestor "$sdk" "$pin"; then
+            echo "::warning::FreeInk main has changes outside the current SDK pin"
+            echo "[Review FreeInk updates](https://github.com/prateek/freeink-sdk/compare/$pin...Free-Ink:freeink-sdk:main)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ "$fork" != "$pin" ]]; then
+            echo "::warning::Review the SDK fork before adopting a new tagged pin"
+          fi
+  propose:
+    needs: inspect
+    if: needs.inspect.outputs.revision != '' && (github.event_name == 'schedule' || inputs.propose)
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ws397
+      - env:
+          REVISION: ${{ needs.inspect.outputs.revision }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          branch="updates/crossink-$REVISION"
+          if ! git ls-remote --exit-code --heads origin "$branch"; then
+            git fetch --no-tags https://github.com/agosez/CrossInk-Bookorbit.git "$REVISION"
+            git push origin "$REVISION:refs/heads/$branch"
+          fi
+          if [[ "$(gh pr list --head "$branch" --base ws397 --state all --json number --jq length)" == 0 ]]; then
+            gh pr create --base ws397 --head "$branch" --title "Review CrossInk-Bookorbit ${REVISION:0:10}" --body 'Review upstream changes, retain the tagged WS397 SDK pin, and qualify the merged tree before tagging. No automatic release.'
+          fi

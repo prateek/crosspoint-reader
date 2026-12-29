@@ -2,6 +2,9 @@
 
 #include <Arduino.h>
 #include <InputManager.h>
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+#include <ReaderKeys.h>
+#endif
 
 #if defined(ARDUINO_ARCH_ESP32)
 #include <BoardConfig.h>
@@ -103,6 +106,13 @@ bool analogButtonsChanged(InputManager& input) {
 uint8_t sampleButtons(uint8_t& pulses, uint32_t& heldMs, uint32_t& powerMs) {
   pulses = 0;
   heldMs = powerMs = 0;
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+  static ReaderKeys keys;
+  const auto frame = keys.update(captureDecoder.getState(), millis());
+  pulses = frame.tap;
+  if (pulses) heldMs = ButtonInputBuffer::PRESS_MS;
+  return frame.held;
+#endif
   if (BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::DigitalConfirmPowerHold) {
     // getState() shares the SDK's pin maps and ADC bands. Firmware debounce
     // below runs on capture time, rather than on unpredictable UI polls.
@@ -142,7 +152,12 @@ void captureButtons(void*) {
     const bool analog = BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::XteinkAdcLadder;
     const bool sharedHeld = BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::DigitalConfirmPowerHold &&
                             captureDecoder.isPowerButtonPhysicallyPressed();
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+    // Observe rocker holds between GPIO edges, even when the UI task is busy.
+    const uint32_t waitMs = debouncing ? 2 : 10;
+#else
     const uint32_t waitMs = debouncing || (analog && held) ? 2 : analog || sharedHeld || wakePins == 0 ? 10 : 250;
+#endif
     const TickType_t ticks = pdMS_TO_TICKS(waitMs);
     xSemaphoreTake(sampleSignal, ticks > 0 ? ticks : 1);
   }

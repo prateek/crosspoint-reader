@@ -1,3 +1,13 @@
+# CrossInk-Bookorbit for Waveshare 3.97″
+
+This fork maintains the ESP32-S3-ePaper-3.97 on the `ws397` branch. It adds rocker controls, 20 MHz SDMMC, a BookOrbit home screen, saved network priorities, USB diagnostics and optional signed updates.
+
+**Start with the [WS397 build, controls and release policy](FORK.md).** [Candidate tags](https://github.com/prateek/crosspoint-reader/tags) identify test builds. Public builds have no private service configuration. Use [WS397 reader](https://github.com/prateek/crosspoint-reader/actions/workflows/ws397.yml) for build results.
+
+## Upstream documentation
+
+The following notes describe [agosez/CrossInk-Bookorbit](https://github.com/agosez/CrossInk-Bookorbit) and its other supported devices.
+
 > **This is a personal fork of [CrossInk](https://github.com/uxjulia/CrossInk)** that adds [BookOrbit](https://github.com/bookorbit/bookorbit) integration — two-way sync of reading progress, highlights and bookmarks, and a catalog browser for downloading books straight from your own server — plus a working clock on hardware that has no clock chip.
 
 Everything else — fonts, themes, reader features, reading stats, controls, the web server — comes from CrossInk unchanged, with one exception: KOReader Sync is removed to make room (see below). See the [upstream README](https://github.com/uxjulia/CrossInk#readme) for those, and the [docs](./docs/) folder in this repository for the detailed guides.

@@ -1,4 +1,5 @@
 #include "BookOrbitSyncActivity.h"
+#include "network/ManagedUpdate.h"
 
 #include <GfxRenderer.h>
 
@@ -324,6 +325,9 @@ void BookOrbitSyncActivity::runSleepSync() {
   if (planned) BookOrbitHomeCovers::forSync(renderer, SETTINGS.shouldTrackReadingStats(), *homeCovers);
   if (planned && !sleepSyncWakeRequested()) BookOrbitHomeStore::refresh(&sleepSyncWakeRequested, *homeCovers);
   if (refreshHome && !sleepSyncWakeRequested()) BookOrbitDeviceScan::run(&sleepSyncWakeRequested);
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+  if (wifiConnectedForSleepSync) managed::onSleep(&sleepSyncWakeRequested);
+#endif
   SavedWifiConnect::disconnect();
   if (planned && !sleepSyncWakeRequested()) {
     BookOrbitHomeStore::decodePendingCovers(&sleepSyncWakeRequested, *homeCovers);

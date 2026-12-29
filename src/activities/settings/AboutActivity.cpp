@@ -1,4 +1,5 @@
 #include "AboutActivity.h"
+#include "network/ManagedUpdate.h"
 
 #include <AppVersion.h>
 #include <I18n.h>
@@ -163,11 +164,29 @@ void AboutActivity::onExport(const fui::ActionEvent&, void* user) {
 }
 
 void AboutActivity::chooseExportScope() {
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+  const StrId choices[] = {StrId::STR_CANCEL, StrId::STR_SUPPORT_DEVICE_ONLY, StrId::STR_WS_SHARE};
+  scopePopup.show(StrId::STR_SUPPORT_SCOPE, choices, managed::configured ? 3 : 2, 0, [this](int index) {
+    if (index == 1) confirmExport(false);
+    if (index != 2) return;
+    auto prompt = makeUniqueNoThrow<ConfirmationActivity>(
+      renderer, mappedInput, tr(STR_WS_SHARE_ASK), tr(STR_WS_SHARE_FIELDS), true);
+    if (!prompt) return;
+    startActivityForResult(std::move(prompt), [this](const ActivityResult& result) {
+      if (result.isCancelled) return;
+      const bool sent = managed::shareDiagnostics();
+      RenderLock lock(*this);
+      exportStatus = sent ? StrId::STR_WS_SENT : StrId::STR_WS_SEND_FAILED;
+      requestUpdate();
+    });
+  });
+#else
   const StrId choices[] = {StrId::STR_CANCEL, StrId::STR_SUPPORT_DEVICE_ONLY, StrId::STR_SUPPORT_INCLUDE_EPUB};
   scopePopup.show(StrId::STR_SUPPORT_SCOPE, choices, SupportInfoExport::lastOpenedEpubAvailable() ? 3 : 2, 0,
                   [this](int index) {
                     if (index > 0) confirmExport(index == 2);
                   });
+#endif
   requestUpdate();
 }
 

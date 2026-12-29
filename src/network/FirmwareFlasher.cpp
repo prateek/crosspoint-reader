@@ -13,6 +13,7 @@
 #include <memory>
 
 #include "FirmwareBoardTag.h"
+#include "ManagedUpdate.h"
 #include "OtaBootSwitch.h"
 
 namespace firmware_flash {
@@ -263,7 +264,12 @@ Result validateImageFile(const char* sdPath, size_t partitionSize) {
   return result;
 }
 
-Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx) {
+Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx, const char* expectedHash,
+                          const char* version) {
+#ifdef CROSSINK_WS397
+  // Only the signed release flow supplies these. Reject unmanaged SD images.
+  if (!expectedHash || strlen(expectedHash) != 64 || !version || !*version) return Result::BAD_SHA;
+#endif
   const esp_partition_t* dest = esp_ota_get_next_update_partition(nullptr);
   if (!dest || dest == esp_ota_get_running_partition()) {
     LOG_ERR("FLASH", "no next-update partition");
@@ -284,6 +290,34 @@ Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx) {
     return Result::OOM;
   }
 
+#ifdef CROSSINK_WS397
+  // Verify the bytes actually written before selecting the inactive partition.
+  esp_ota_handle_t handle = 0;
+  bool ok = esp_ota_begin(dest, firmwareSize, &handle) == ESP_OK;
+  const bool started = ok;
+  mbedtls_sha256_context sha;
+  mbedtls_sha256_init(&sha);
+  ok = ok && mbedtls_sha256_starts(&sha, 0) == 0;
+  for (size_t pos = 0; ok && pos < firmwareSize;) {
+    const size_t n = std::min(static_cast<size_t>(CHUNK), firmwareSize - pos);
+    ok = file.read(buffer.get(), n) == static_cast<int>(n) && esp_ota_write(handle, buffer.get(), n) == ESP_OK &&
+         mbedtls_sha256_update(&sha, buffer.get(), n) == 0;
+    pos += n;
+    if (onProgress) onProgress(pos, firmwareSize, ctx);
+  }
+  uint8_t digest[32];
+  ok = ok && mbedtls_sha256_finish(&sha, digest) == 0;
+  mbedtls_sha256_free(&sha);
+  for (size_t i = 0; ok && i < 32; ++i)
+    ok = digest[i] == strtoul(std::string(expectedHash + 2 * i, 2).c_str(), nullptr, 16);
+  if (!ok) {
+    if (started) esp_ota_abort(handle);
+    return Result::WRITE_FAIL;
+  }
+  if (esp_ota_end(handle) != ESP_OK || !managed::canInstall() || !managed::recordAttempt(version) ||
+      esp_ota_set_boot_partition(dest) != ESP_OK)
+    return Result::WRITE_FAIL;
+#else
   // Interleave erase + write so the progress bar advances 0→100% smoothly
   // rather than stalling for several seconds during a single up-front erase.
   size_t streamPos = 0;
@@ -319,6 +353,7 @@ Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx) {
     LOG_ERR("FLASH", "otadata switch failed");
     return Result::OTADATA_FAIL;
   }
+#endif
   return Result::OK;
 }
 

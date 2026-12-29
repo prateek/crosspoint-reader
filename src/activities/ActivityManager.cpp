@@ -811,6 +811,10 @@ void ActivityManager::processPendingActivities() {
     pushActivity(std::make_unique<AlertActivity>(renderer, mappedInput));
   }
 
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+  // The upstream language installer remains available from Settings.
+  releaseNotesShown = true;
+#endif
   // One-time What's New, only over Home so a wake into a book or a silent reboot into a network screen
   // never shows it. The flag is set when the screen actually enters, so a push that Home's own navigation
   // replaces before it applies is retried on the next visit to Home.

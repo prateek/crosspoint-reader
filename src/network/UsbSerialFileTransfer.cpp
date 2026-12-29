@@ -1,4 +1,8 @@
 #include "UsbSerialFileTransfer.h"
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+#include "ManagedUpdate.h"
+#include "WifiCredentialStore.h"
+#endif
 
 #include <FilePublication.h>
 #include <Memory.h>
@@ -932,6 +936,25 @@ ProcessResult handleLine() {
   lineBuffer[lineBufferPos] = '\0';
   lineBufferPos = 0;
 
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+  // Same local Home-only gate as file transfer. No arbitrary input or remote shell.
+  if (fileTransferAllowed) {
+    if (strcmp(lineBuffer,"CMD:REFRESH")==0) return ProcessResult::RefreshHome;
+    if (strcmp(lineBuffer,"CMD:SLEEP")==0) return ProcessResult::Sleep;
+    if (strcmp(lineBuffer,"CMD:CHECK")==0) {
+      managed::checkConnection();
+      return ProcessResult::SyncActivity;
+    }
+    constexpr char homePrefix[]="CMD:HOME-WIFI ";
+    if (strncmp(lineBuffer, homePrefix, sizeof(homePrefix)-1)==0) {
+      const auto c = WIFI_STORE.findCredential(lineBuffer+sizeof(homePrefix)-1);
+      const bool eligible = c && !c->password.empty() && c->role!=WifiRole::Hotspot;
+      const bool saved = eligible && (c->role==WifiRole::Home || WIFI_STORE.setHome(c->ssid));
+      writeLine(saved ? "HOME:OK\n" : "HOME:REFUSED\n");
+      return ProcessResult::SyncActivity;
+    }
+  }
+#endif
   if (strcmp(lineBuffer, "CMD:SCREENSHOT") == 0) {
     return ProcessResult::ScreenshotRequested;
   }

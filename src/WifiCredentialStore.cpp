@@ -31,6 +31,7 @@ void WifiCredentialStore::toJson(JsonDocument& doc) const {
   for (const auto& cred : credentials) {
     JsonObject obj = arr.add<JsonObject>();
     obj["ssid"] = cred.ssid;
+    obj["role"] = static_cast<unsigned>(cred.role);
     obj["password_obf"] = obfuscation::obfuscateToBase64(cred.password);
   }
 }
@@ -50,6 +51,8 @@ bool WifiCredentialStore::fromJson(JsonVariantConst doc) {
     if (credentials.size() >= MAX_NETWORKS) break;
     WifiCredential cred;
     cred.ssid = obj["ssid"] | "";
+    const int role = obj["role"] | 0;
+    if (role == 1 || role == 2) cred.role = static_cast<WifiRole>(role);
     if (cred.ssid.empty()) {
       LOG_ERR("WCS", "Skipping WiFi credential with empty SSID");
       continue;
@@ -178,6 +181,7 @@ bool WifiCredentialStore::addCredential(const std::string& ssid, const std::stri
     const auto cred = find_if(credentials.begin(), credentials.end(),
                               [&ssid](const WifiCredential& cred) { return cred.ssid == ssid; });
     if (cred != credentials.end()) {
+      if (cred->password != password) cred->role = WifiRole::Normal;
       cred->password = password;
     } else {
       if (credentials.size() >= MAX_NETWORKS) {
@@ -189,6 +193,36 @@ bool WifiCredentialStore::addCredential(const std::string& ssid, const std::stri
     }
   }
   return saveToFile();
+}
+
+WifiRole WifiCredentialStore::roleFor(const std::string& ssid) const {
+  ensureLoaded();
+  std::lock_guard<std::mutex> lock(credentialMutex);
+  for (const auto& c : credentials)
+    if (c.ssid == ssid) return c.role;
+  return WifiRole::Normal;
+}
+
+bool WifiCredentialStore::cycleRole(const std::string& ssid, bool homeOnly) {
+  ensureLoaded();
+  WifiRole prior, next;
+  {
+    std::lock_guard<std::mutex> lock(credentialMutex);
+    const auto c = std::find_if(credentials.begin(), credentials.end(), [&](const auto& v) { return v.ssid == ssid; });
+    if (c == credentials.end()) return false;
+    if (homeOnly && (c->password.empty() || c->role == WifiRole::Hotspot)) return false;
+    prior = c->role;
+    next = prior == WifiRole::Normal                            ? WifiRole::Hotspot
+           : prior == WifiRole::Hotspot && !c->password.empty() ? WifiRole::Home
+                                                                : WifiRole::Normal;
+    if (homeOnly) next = WifiRole::Home;
+    c->role = next;
+  }
+  if (saveToFile()) return true;
+  std::lock_guard<std::mutex> lock(credentialMutex);
+  for (auto& c : credentials)
+    if (c.ssid == ssid && c.role == next) c.role = prior;
+  return false;
 }
 
 bool WifiCredentialStore::removeCredential(const std::string& ssid) {

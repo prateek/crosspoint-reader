@@ -1,0 +1,56 @@
+name: WS397 reader
+on:
+  push:
+    branches: [ws397]
+    tags: ['ws397-v*']
+  pull_request:
+    branches: [ws397]
+  workflow_dispatch:
+    inputs:
+      integration:
+        description: Run the full isolated BookOrbit suite
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: ws397-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [host, firmware, simulator]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev libssl-dev libwolfssl-dev pkg-config libcairo2 libexpat1-dev
+          python3 -m pip install https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+          python3 -m pip install -r requirements.txt
+      - run: bash tools/ws397/ci.sh "${{ matrix.stage }}"
+      - if: matrix.stage == 'firmware'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ws397-public
+          path: dist/
+          if-no-files-found: error
+      - if: matrix.stage == 'simulator'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ws397-screens
+          path: build/screens/
+          if-no-files-found: error
+      - name: Test BookOrbit integration
+        if: matrix.stage == 'simulator' && (inputs.integration || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request')
+        run: bash tools/ws397/ci.sh integration

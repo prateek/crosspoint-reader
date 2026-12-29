@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "network/ManagedUpdate.h"
 #include <BoardConfig.h>
 #include <CrossInkHalFrontlight.h>
 #include <FilePublication.h>
@@ -1518,6 +1519,26 @@ static void powerDownForDeepSleep([[maybe_unused]] const bool monochromeSleepFra
 #endif
   putTiltSensorToSleepForDeepSleep();
   display.deepSleep();
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+  // With a live USB host, keep the serial interface available behind the sleep
+  // screen. No network or SD work here. On battery, use normal GPIO wake.
+  if (gpio.hasUsbHost()) {
+    bool released = false;
+    constexpr char wake[] = "CMD:WAKE";
+    size_t pos = 0;
+    while (gpio.hasUsbHost()) {
+      if (!gpio.isPowerButtonPhysicallyPressed()) released = true;
+      else if (released) ESP.restart();
+      for (int i = 0; i < 64 && logSerial.available(); ++i) {
+        const int ch = logSerial.read();
+        if (ch == '\r') continue;
+        if (ch == '\n' && pos == sizeof(wake) - 1) ESP.restart();
+        pos = pos < sizeof(wake) - 1 && ch == wake[pos] ? pos + 1 : 0;
+      }
+      delay(50);
+    }
+  }
+#endif
   mirrorWakeShortPressToNvs();
   LOG_DBG("MAIN", "Entering deep sleep");
 
@@ -1719,6 +1740,9 @@ void setupDisplayAndFonts(const bool seamless, const bool loadReaderResources, c
 }
 
 void setup() {
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+  managed::beginBoot();
+#endif
 #ifdef SIMULATOR
   SimulatorLifecycle::restoreSilentRebootToken(silentRebootMagic, silentRebootTarget, silentRebootPayload);
 #endif
@@ -1891,6 +1915,9 @@ void setup() {
     case HalGPIO::WakeupReason::PowerButton:
       break;
     case HalGPIO::WakeupReason::AfterUSBPower:
+#if FREEINK_DEVICE_WS397
+      if (gpio.hasUsbHost() || managed::pending()) break;
+#endif
 #if FREEINK_DEVICE_EEGO_A4
       // Native-USB resets after flashing can report POWERON. Keep A4 awake
       // so a flash or USB Drive exit cannot immediately send it back to sleep.
@@ -1965,7 +1992,35 @@ void setup() {
   // I2C light capabilities must be known before settings validate saved gestures.
   // Apply brightness and wake policy only after the saved settings are loaded.
   Frontlight.initializeHardware();
-  SETTINGS.loadFromFile();
+  [[maybe_unused]] const bool settingsLoaded = SETTINGS.loadFromFile();
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+  // Apply the board defaults once. Subsequent boots respect local preferences.
+  constexpr char profile[] = "/.crosspoint/ws397-v1";
+  if (!Storage.exists(profile)) {
+    SETTINGS.uiTheme = CrossPointSettings::BOOKORBIT;
+    SETTINGS.sleepScreen = CrossPointSettings::COVER;
+    SETTINGS.fontFamily = CrossPointSettings::BITTER;
+    SETTINGS.readerFontPointSize = 14;
+    SETTINGS.lineHeightPercent = 110;
+    SETTINGS.pluginsEnabled = 0;
+    SETTINGS.pluginHubPromptHidden = 1;
+    SETTINGS.shortPwrBtn = CrossPointSettings::IGNORE;
+    SETTINGS.longPwrBtn = CrossPointSettings::SLEEP;
+    if (managed::user[0]) strlcpy(SETTINGS.deviceName, managed::user, sizeof(SETTINGS.deviceName));
+    bool ready = SETTINGS.saveToFile();
+    if (!Storage.exists(BookOrbitCredentialStore::getFilePath()) && KOREADER_STORE.hasCredentials() &&
+        managed::configured && managed::user[0] && KOREADER_STORE.getUsername() == managed::user &&
+        KOREADER_STORE.getBaseUrl() == std::string(managed::origin) + "/api/v1/koreader") {
+      BOOKORBIT_STORE.setServerUrl(managed::origin);
+      BOOKORBIT_STORE.setCredentials(KOREADER_STORE.getUsername(), KOREADER_STORE.getPassword());
+      BOOKORBIT_STORE.setDownloadFolder("/Books/BookOrbit");
+      BOOKORBIT_STORE.setSyncBehavior(BookOrbitSyncBehavior::SMART);
+      BOOKORBIT_STORE.setSyncOnSleep(true);
+      ready = BOOKORBIT_STORE.saveToFile() && ready;
+    }
+    if (ready) Storage.writeFile(profile, "1");
+  }
+#endif
 #if FREEINK_DEVICE_EEGO_A4
   // Up + Down resets EEGO, so every boot must restore touch as the recovery path.
   SETTINGS.disableReaderTouchscreen = 0;
@@ -2327,6 +2382,13 @@ void setup() {
 #ifndef SIMULATOR
   gpio.startButtonCapture();
 #endif
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+  if (managed::pending()) {
+    const bool ok = Storage.ready() && settingsLoaded && (!managed::configured || BOOKORBIT_STORE.hasCredentials()) &&
+                    activityManager.requestUpdateAndWait()==RequestUpdateResult::Rendered && Storage.syncFilesystem();
+    managed::finishBoot(ok);
+  }
+#endif
   allowSleepAt = millis() + 2000;
 }
 
@@ -2448,6 +2510,16 @@ void loop() {
   const auto usbResult = buttonShortcutController.isQuickLocked()
                              ? UsbSerialFileTransfer::ProcessResult::None
                              : UsbSerialFileTransfer::process(activityManager.isHomeActivity());
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+  if (usbResult == UsbSerialFileTransfer::ProcessResult::RefreshHome) {
+    silentRestartToNetwork(NetworkBootTarget::BOOKORBIT_HOME_REFRESH);
+    return;
+  }
+  if (usbResult == UsbSerialFileTransfer::ProcessResult::Sleep) {
+    enterDeepSleep();
+    return;
+  }
+#endif
   if (usbResult == UsbSerialFileTransfer::ProcessResult::ScreenshotRequested) {
     RenderLock lock;
     const uint32_t bufferSize = display.getBufferSize();

@@ -68,7 +68,8 @@ Result validateOpenImageFile(HalFile& file, size_t partitionSize);
 
 // Flash a file that validateOpenImageFile() has just accepted. This function
 // never reopens `file`; the caller must keep it open until this returns.
-Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx);
+Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx, const char* expectedHash = nullptr,
+                          const char* version = nullptr);
 
 const char* resultName(Result r);
 

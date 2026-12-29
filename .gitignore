@@ -60,3 +60,6 @@ test/integration/seed-manifest.json
 
 # Native simulator device identity (outside its SD root)
 .crossink-device-secret
+
+# Machine-local managed update settings
+/src/network/Ws397Local.h

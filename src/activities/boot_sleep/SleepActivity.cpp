@@ -44,6 +44,9 @@
 #include "fontIds.h"
 #include "images/Logo120.h"
 #include "images/MoonIcon.h"
+#if defined(CROSSINK_WS397)
+#include "ReadingNight.h"
+#endif
 
 namespace {
 
@@ -875,6 +878,9 @@ void SleepActivity::renderCustomSleepScreen() const {
 void SleepActivity::renderDefaultSleepScreen() const {
   // Page Overlay can fall back here after keeping the reader's Night Mode.
   display.setInverted(false);
+#if defined(CROSSINK_WS397)
+  drawReadingNight(renderer, SETTINGS.deviceName);
+#else
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
 
@@ -896,6 +902,7 @@ void SleepActivity::renderDefaultSleepScreen() const {
   renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 118, visibleBuildInfo.c_str(), lightSleepScreen);
 #endif
 
+#endif
   renderer.displayBuffer(HalDisplay::HALF_REFRESH, TURN_OFF_SCREEN_AFTER_SLEEP_REFRESH);
   monochromeFrame = true;
 }

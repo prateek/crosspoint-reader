@@ -159,6 +159,9 @@ class HalGPIO {
   bool isPowerButtonPhysicallyPressed() const;
 
   // Check if USB is connected
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+  bool hasUsbHost() const;
+#endif
   bool isUsbConnected() const;
 
   // Return the latest loop-owned sample. Before the first update(), fall back

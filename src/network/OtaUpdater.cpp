@@ -20,6 +20,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback, void*, s
 #include "AppVersion.h"
 #include "FirmwareFlasher.h"
 #include "FirmwareVersion.h"
+#include "ManagedUpdate.h"
 #include "OtaUpdater.h"
 #include "esp_http_client.h"
 #include "esp_ota_ops.h"
@@ -226,6 +227,33 @@ StagedHashResult verifyStagedHash(HalFile& file, const char* expectedHex, size_t
 }  // namespace
 
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+#ifdef CROSSINK_WS397
+  updateAvailable = false;
+  const auto headers = managed::credentials();
+  if (headers.empty()) return HTTP_ERROR;
+  HttpDownloader::DownloadOptions options;
+  options.transport = HttpDownloader::Transport::WOLFSSL;
+  options.headers = &headers;
+  options.maxRedirects = 0;
+  options.maxBytes = 768;
+  options.maxAttempts = 1;
+  std::string doc;
+  const auto result = HttpDownloader::streamUrl(
+      std::string(managed::feed) + "stable.json",
+      [&](const uint8_t* data, size_t n) {
+        if (doc.size() + n > 768) return false;
+        doc.append(reinterpret_cast<const char*>(data), n);
+        return true;
+      },
+      nullptr, "", "", options);
+  if (result != HttpDownloader::OK) return HTTP_ERROR;
+  if (doc == "{}" || doc == "{}\n") return OK;
+  if (!managed::verify(doc, latestVersion, otaSize, otaSha256)) return HASH_MISMATCH_ERROR;
+  otaUrl = std::string(managed::feed) + otaSha256 + ".bin";
+  totalSize = otaSize;
+  updateAvailable = true;
+  return OK;
+#else
   WifiPowerSaveGuard wifiPowerSaveGuard;
 
   updateAvailable = false;
@@ -333,6 +361,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
           otaSha256.empty() ? "missing" : "present");
   LOG_DBG("OTA", "Firmware URL: %s", otaUrl.c_str());
   return OK;
+#endif
 }
 
 bool OtaUpdater::isUpdateNewer() const {
@@ -410,6 +439,15 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
 
   HttpDownloader::DownloadOptions downloadOptions;
   downloadOptions.shouldCancel = isCancellationRequested;
+#ifdef CROSSINK_WS397
+  const auto headers = managed::credentials();
+  if (headers.empty() || !hasManifestSha256 || !otaSize || !managed::canInstall()) return INTERNAL_UPDATE_ERROR;
+  downloadOptions.headers = &headers;
+  downloadOptions.maxBytes = downloadOptions.expectedBytes = otaSize;
+  downloadOptions.maxAttempts = 2;
+  downloadOptions.maxRedirects = 0;
+  downloadOptions.shouldCancel = [&]() { return isCancellationRequested() || !managed::canInstall(); };
+#endif
   // wolfSSL currently has no CA bundle, so only use it when the trusted release
   // manifest supplied a digest that pins the firmware bytes. Older HTTPS
   // releases without a digest retain the verified esp_http_client path.
@@ -487,6 +525,13 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
   processedSize = stagingWork;
   totalSize = stagingWork + stagedSize;
   installCtx.totalSize = totalSize;
+#ifdef CROSSINK_WS397
+  if (isCancellationRequested() || !managed::canInstall() || !Storage.syncFilesystem()) {
+    stagedFile.close();
+    Storage.remove(OTA_STAGE_PATH);
+    return CANCELLED_ERROR;
+  }
+#endif
   const auto flashResult = firmware_flash::flashValidatedFile(
       stagedFile,
       [](const size_t written, const size_t total, void* context) {
@@ -495,7 +540,12 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
         *install->processedSize = stagingBytes + written;
         notifyOtaProgress(install, false);
       },
-      &installCtx);
+      &installCtx
+#ifdef CROSSINK_WS397
+      ,
+      otaSha256.c_str(), latestVersion.c_str()
+#endif
+  );
   stagedFile.close();
   Storage.remove(OTA_STAGE_PATH);
   if (flashResult != firmware_flash::Result::OK) {

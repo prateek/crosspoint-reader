@@ -101,8 +101,8 @@ def _request(method: str, url: str, headers: dict[str, str], payload: Any | None
 
 
 def request_json(method: str, url: str, headers: dict[str, str], payload: Any | None = None,
-                 ok: tuple[int, ...] = (200, 201)) -> Any:
-    status, body = _request(method, url, headers, payload)
+                 ok: tuple[int, ...] = (200, 201), *, timeout: float = 20.0) -> Any:
+    status, body = _request(method, url, headers, payload, timeout=timeout)
     if status not in ok:
         raise HttpError(method, url, status, body)
     return json.loads(body) if body.strip() else {}
@@ -231,7 +231,7 @@ class AdminClient:
     def dock_finalize_all(self, library_id: int, folder_id: int) -> Any:
         return request_json("POST", self.api("/book-dock/finalize"), self._headers(),
                             {"selectAll": True, "defaultLibraryId": library_id,
-                             "defaultFolderId": folder_id})
+                             "defaultFolderId": folder_id}, timeout=180.0)
 
     def book_count(self) -> int:
         result = request_json("POST", self.api("/books/query"), self._headers(),

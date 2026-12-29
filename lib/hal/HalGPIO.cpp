@@ -405,6 +405,10 @@ static bool usbHostSofActive() {
 }
 #endif
 
+#if defined(CROSSINK_WS397) && !defined(SIMULATOR)
+bool HalGPIO::hasUsbHost() const { return usbHostSofActive(); }
+#endif
+
 bool HalGPIO::isUsbConnected() const {
 #if FREEINK_DEVICE_X3
   if (deviceIsX3()) {
@@ -434,7 +438,7 @@ bool HalGPIO::isUsbConnected() const {
   static unsigned long lastSampleMs = 0;
   const unsigned long now = millis();
   if (!sampled || now - lastSampleMs >= 500) {
-#if FREEINK_DEVICE_PICCO
+#if FREEINK_DEVICE_PICCO || defined(CROSSINK_WS397)
     // Rate-limit shared-I2C charger reads, including when the battery is full.
     bool known = false;
     powerPresent = battery.isExternalPowerPresent(&known);

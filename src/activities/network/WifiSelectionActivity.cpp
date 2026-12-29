@@ -294,7 +294,7 @@ void WifiSelectionActivity::onEnter() {
   // signal strength. The user can interrupt this and show the scan result.
   if (allowAutoConnect && savedCredentialCount != 0) {
     const std::string lastSsid = WIFI_STORE.getLastConnectedSsid();
-    if (!lastSsid.empty()) {
+    if (!lastSsid.empty() && WIFI_STORE.roleFor(lastSsid) != WifiRole::Hotspot) {
       const auto cred = WIFI_STORE.findCredential(lastSsid);
       if (cred && tryAutoConnectCredential(*cred)) {
         return;
@@ -451,6 +451,11 @@ void WifiSelectionActivity::processWifiScanResults() {
     if (a.hasSavedPassword != b.hasSavedPassword) {
       return a.hasSavedPassword;
     }
+    if (a.hasSavedPassword) {
+      const bool ah = WIFI_STORE.roleFor(a.ssid) == WifiRole::Hotspot;
+      const bool bh = WIFI_STORE.roleFor(b.ssid) == WifiRole::Hotspot;
+      if (ah != bh) return !ah;
+    }
     return a.rssi > b.rssi;
   });
 
@@ -498,7 +503,10 @@ void WifiSelectionActivity::rebuildNetworkRowItems() {
   for (size_t i = 0; i < networks.size(); i++) {
     const auto& network = networks[i];
     if (!network.isHiddenPlaceholder) {
-      networkStatuses[i] = std::string(network.hasSavedPassword ? "+ " : "") + (network.isEncrypted ? "* " : "") +
+      const auto role = WIFI_STORE.roleFor(network.ssid);
+      const char* label = role == WifiRole::Home ? tr(STR_WIFI_HOME) : role == WifiRole::Hotspot ? tr(STR_WIFI_BACKUP) :
+                          network.hasSavedPassword ? "+" : "";
+      networkStatuses[i] = std::string(label) + " " + (network.isEncrypted ? "* " : "") +
                            getSignalStrengthIndicator(network.rssi);
     }
   }
@@ -1171,6 +1179,12 @@ void WifiSelectionActivity::loop() {
     }
 
     if (mappedInput.wasPressed(MappedInputManager::Button::Right)) {
+      if (!networks.empty() && networks[selectedNetworkIndex].hasSavedPassword) {
+        WIFI_STORE.cycleRole(networks[selectedNetworkIndex].ssid);
+        rebuildNetworkRowItems();
+        requestUpdate();
+        return;
+      }
       startWifiScan();
       return;
     }
@@ -1363,7 +1377,7 @@ void WifiSelectionActivity::renderNetworkList(const Rect* screen, const ThemeMet
   const char* forgetLabel = hasSavedPassword ? tr(STR_FORGET_BUTTON) : "";
 
   const auto labels =
-      mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), tr(STR_CONNECT), forgetLabel, tr(STR_RETRY));
+      mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), tr(STR_CONNECT), forgetLabel, hasSavedPassword ? tr(STR_WIFI_ROLE) : tr(STR_RETRY));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, useReaderButtonHints);
 }
 

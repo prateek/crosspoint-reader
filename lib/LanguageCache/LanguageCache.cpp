@@ -272,7 +272,11 @@ Result parseDocument(Input input, const Schema& schema, Workspace* work, Metadat
     haveStrings = true;
     if (!found || !*value) continue;
     const char* english = schema.english(known.id);
-#if !defined(CROSSINK_LANGUAGE_BENCHMARK)
+    // Only the BENCH fixture explicitly measures identical English records.
+    // Real language packs must use the same bounded cache as a device build.
+#if defined(CROSSINK_LANGUAGE_BENCHMARK)
+    if (std::strcmp(metadata.code, "BENCH") != 0 && std::strcmp(english, value) == 0) continue;
+#else
     if (std::strcmp(english, value) == 0) continue;
 #endif
     if (known.formatted && !compatibleFormat(english, value)) continue;

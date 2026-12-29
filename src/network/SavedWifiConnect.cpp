@@ -70,6 +70,7 @@ bool join(const WifiCredential& credential, const SavedWifiConnect::StopCheck sh
 struct VisibleNetwork {
   std::string ssid;
   int32_t rssi;
+  bool hotspot;
 };
 
 // Saved networks the scan can see, strongest first, leaving out `skipSsid`.
@@ -106,11 +107,11 @@ bool scanSavedNetworks(const std::string& skipSsid, const SavedWifiConnect::Stop
     if (seen != out.end()) {
       seen->rssi = std::max(seen->rssi, rssi);
     } else if (WIFI_STORE.hasSavedCredential(ssid)) {
-      out.push_back({ssid, rssi});
+      out.push_back({ssid, rssi, WIFI_STORE.roleFor(ssid) == WifiRole::Hotspot});
     }
   }
   WiFi.scanDelete();
-  std::sort(out.begin(), out.end(), [](const VisibleNetwork& a, const VisibleNetwork& b) { return a.rssi > b.rssi; });
+  std::sort(out.begin(), out.end(), [](const VisibleNetwork& a, const VisibleNetwork& b) { return a.hotspot != b.hotspot ? !a.hotspot : a.rssi > b.rssi; });
   return true;
 }
 }  // namespace
@@ -141,7 +142,8 @@ bool SavedWifiConnect::connect(const StopCheck shouldStop) {
            mac[4], mac[5]);
   WiFi.setHostname(hostname);
 
-  const std::string lastSsid = WIFI_STORE.getLastConnectedSsid();
+  std::string lastSsid = WIFI_STORE.getLastConnectedSsid();
+  if (WIFI_STORE.roleFor(lastSsid) == WifiRole::Hotspot) lastSsid.clear();
   if (!lastSsid.empty()) {
     const auto credential = WIFI_STORE.findCredential(lastSsid);
     if (credential && join(*credential, shouldStop)) return true;

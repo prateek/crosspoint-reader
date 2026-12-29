@@ -213,7 +213,9 @@ class CurrentBookWidget final : public BookOrbitHomeWidget {
 void CurrentBookWidget::draw(const BookOrbitHomePageContext& context, const BookOrbitHomeTile& at) const {
   const Rect& tile = at.rect;
   context.renderer.fillRoundedRect(tile.x, tile.y, tile.width, tile.height, kBookRadius, Color::Black);
-  if (!context.model.hasCurrentBook()) return drawCenteredText(context.renderer, tile, tr(STR_NO_OPEN_BOOK), false);
+  if (!context.model.hasCurrentBook())
+    return drawCenteredText(context.renderer, tile,
+                            context.model.hasAccount ? tr(STR_WS_FIRST_BOOK) : tr(STR_NO_OPEN_BOOK), false);
   const RecentBook& book = context.model.data.books->front();
   const Rect cover = coverRect(at);
   switch (at.size()) {
@@ -233,7 +235,10 @@ void CurrentBookWidget::draw(const BookOrbitHomePageContext& context, const Book
 void CurrentBookWidget::addStops(const BookOrbitHomePageContext& context, const BookOrbitHomeTile& at,
                                  BookOrbitHomeStops& stops) const {
   // The current book is what Confirm reopens straight away on the page that shows it first.
-  stops.add(at.rect, kBookRadius, kRingOutset, context.model.hasCurrentBook() ? Action::OpenBook : Action::OpenLibrary);
+  stops.add(at.rect, kBookRadius, kRingOutset,
+            context.model.hasCurrentBook() ? Action::OpenBook
+            : context.model.hasAccount     ? Action::OpenCatalog
+                                           : Action::OpenLibrary);
 }
 
 void CurrentBookWidget::addCovers(const BookOrbitHomeLayout::Grid&, const BookOrbitHomeTile& at,
