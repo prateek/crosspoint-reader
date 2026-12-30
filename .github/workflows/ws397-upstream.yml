@@ -62,6 +62,7 @@ jobs:
           fetch-depth: 0
           ref: ws397
       - env:
+          GH_REPO: ${{ github.repository }}
           REVISION: ${{ needs.inspect.outputs.revision }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -72,6 +73,7 @@ jobs:
             git fetch --no-tags https://github.com/agosez/CrossInk-Bookorbit.git "$REVISION"
             git push origin "$REVISION:refs/heads/$branch"
           fi
-          if [[ "$(gh pr list --head "$branch" --base ws397 --state all --json number --jq length)" == 0 ]]; then
+          existing=$(gh pr list --head "$branch" --base ws397 --state all --json number --jq length)
+          if [[ "$existing" == 0 ]]; then
             gh pr create --base ws397 --head "$branch" --title "Review CrossInk-Bookorbit ${REVISION:0:10}" --body 'Review upstream changes, retain the tagged WS397 SDK pin, and qualify the merged tree before tagging. No automatic release.'
           fi
