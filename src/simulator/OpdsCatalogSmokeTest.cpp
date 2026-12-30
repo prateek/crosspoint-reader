@@ -202,6 +202,8 @@ struct OpdsCatalogSmokeTest {
             for (int i = 0; i < 6; ++i) {
               mappedInputManager.simulatorInjectPress(MappedInputManager::Button::Down);
               editor->loop();
+              // A frame reset clears edges but keeps Down held across activities.
+              mappedInputManager.simulatorInjectRelease(MappedInputManager::Button::Down);
               mappedInputManager.simulatorClearInputFrame();
               render();
             }
