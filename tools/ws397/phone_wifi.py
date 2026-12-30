@@ -30,10 +30,20 @@ def request(url, status, payload=None, token=""):
 
 def decode(path, process):
     deadline = time.monotonic() + 22
-    while not path.is_file() and process.poll() is None and time.monotonic() < deadline:
+    # SDL creates the BMP before the final pixels have reached the filesystem.
+    while process.poll() is None and time.monotonic() < deadline:
+        if path.is_file():
+            with path.open("rb") as stream:
+                header = stream.read(6)
+                size = int.from_bytes(header[2:], "little")
+                if len(header) == 6 and header[:2] == b"BM" and path.stat().st_size == size:
+                    stream.seek(0)
+                    with Image.open(stream) as image:
+                        code = zxingcpp.read_barcode(image)
+                        assert code is not None, f"No QR code in {path.name}"
+                        return code.text
         time.sleep(0.05)
-    with Image.open(path) as image:
-        return zxingcpp.read_barcode(image).text
+    raise AssertionError(f"Incomplete simulator screenshot: {path.name}")
 
 
 def setup(program, folder, mode, fail=False, cancel=False):

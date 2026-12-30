@@ -8,7 +8,7 @@ on; for everything inherited from upstream, see the
 ## WS397 0.2.1 candidate · 2026-12-29
 
 Based on CrossInk v2.0.0 and [CrossInk-Bookorbit v2.0.0+bookorbit.2](https://github.com/agosez/CrossInk-Bookorbit/commit/762246f904789b9ae8d70fa9691be85cc74e25d8).
-The SDK pin is [ws397-sdk-v0.2.1-rc.1](https://github.com/prateek/freeink-sdk/tree/ws397-sdk-v0.2.1-rc.1) at `708e079e6a5595ccedfc064f6dfc3c56f434fab3`.
+The SDK pin is [ws397-sdk-v0.2.1-rc.2](https://github.com/prateek/freeink-sdk/tree/ws397-sdk-v0.2.1-rc.2) at `708e079e6a5595ccedfc064f6dfc3c56f434fab3`.
 
 ### Added
 
