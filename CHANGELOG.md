@@ -5,6 +5,21 @@ records only its own additions. Each release states the CrossInk version it is b
 on; for everything inherited from upstream, see the
 [CrossInk changelog](https://github.com/uxjulia/CrossInk/blob/main/CHANGELOG.md).
 
+## WS397 0.2.1 candidate · 2026-12-29
+
+Based on CrossInk v2.0.0 and [CrossInk-Bookorbit v2.0.0+bookorbit.2](https://github.com/agosez/CrossInk-Bookorbit/commit/762246f904789b9ae8d70fa9691be85cc74e25d8).
+The SDK pin is [ws397-sdk-v0.2.1-rc.1](https://github.com/prateek/freeink-sdk/tree/ws397-sdk-v0.2.1-rc.1) at `708e079e6a5595ccedfc064f6dfc3c56f434fab3`.
+
+### Added
+
+- [Set up Wi-Fi from a phone](FORK.md#set-up-wi-fi-from-a-phone). Scan the code in **Settings → System → Wi-Fi via phone**, send a network and confirm it on the reader. The reader tests the connection before saving it.
+
+### Fixed
+
+- A new BookOrbit book now syncs on the first connected sleep. If you start offline, the reader keeps your page and reading time until it can reconnect. Conflicting positions still require a choice.
+- A fresh WS397 setup uses one tap of BOOT to leave a book without reopening it.
+- Automatic statistics backups wait until you have reading history. A damaged file still reports an error.
+
 ## WS397 0.2.0 candidate · 2026-12-29
 
 Based on [CrossInk-Bookorbit v2.0.0+bookorbit.2](https://github.com/agosez/CrossInk-Bookorbit/commit/762246f904789b9ae8d70fa9691be85cc74e25d8) and CrossInk v2.0.0.

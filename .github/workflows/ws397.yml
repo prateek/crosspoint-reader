@@ -38,6 +38,9 @@ jobs:
           sudo apt-get install -y libsdl2-dev libssl-dev libwolfssl-dev pkg-config libcairo2 libexpat1-dev
           python3 -m pip install https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
           python3 -m pip install -r requirements.txt
+      - name: Install QR decoder
+        if: matrix.stage == 'simulator'
+        run: python3 -m pip install 'zxing-cpp>=2.3,<4'
       - run: bash tools/ws397/ci.sh "${{ matrix.stage }}"
       - if: matrix.stage == 'firmware'
         uses: actions/upload-artifact@v7

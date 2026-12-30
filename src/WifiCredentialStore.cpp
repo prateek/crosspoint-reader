@@ -21,10 +21,8 @@ void legacyDeobfuscate(std::string& data) {
     data[i] ^= LEGACY_OBFUSCATION_KEY[i % LEGACY_KEY_LENGTH];
   }
 }
-}  // namespace
-
-void WifiCredentialStore::toJson(JsonDocument& doc) const {
-  std::lock_guard<std::mutex> lock(credentialMutex);
+void serializeNetworks(JsonDocument& doc, const std::vector<WifiCredential>& credentials,
+                       const std::string& lastConnectedSsid) {
   doc["lastConnectedSsid"] = lastConnectedSsid;
 
   JsonArray arr = doc["credentials"].to<JsonArray>();
@@ -34,6 +32,41 @@ void WifiCredentialStore::toJson(JsonDocument& doc) const {
     obj["role"] = static_cast<unsigned>(cred.role);
     obj["password_obf"] = obfuscation::obfuscateToBase64(cred.password);
   }
+}
+
+}  // namespace
+
+void WifiCredentialStore::toJson(JsonDocument& doc) const {
+  std::lock_guard<std::mutex> lock(credentialMutex);
+  serializeNetworks(doc, credentials, lastConnectedSsid);
+}
+
+// The setup activity owns Wi-Fi exclusively. Commit the role and verified password in one SD write.
+WifiCredentialStore::SaveResult WifiCredentialStore::saveVerified(const WifiCredential& network) {
+  ensureLoaded();
+  std::lock_guard<std::mutex> saveLock(storeMutex);
+  std::vector<WifiCredential> next;
+  {
+    std::lock_guard<std::mutex> lock(credentialMutex);
+    next = credentials;
+  }
+  auto it = std::find_if(next.begin(), next.end(), [&](const auto& item) { return item.ssid == network.ssid; });
+  if (it == next.end()) {
+    if (next.size() >= MAX_NETWORKS) return SaveResult::Full;
+    next.push_back(network);
+  } else {
+    *it = network;
+  }
+  JsonDocument doc;
+  serializeNetworks(doc, next, network.ssid);
+  if (doc.overflowed() || !writeDocToFileAtomically(getFilePath(), doc)) {
+    LOG_ERR("WCS", "Unable to save verified Wi-Fi settings");
+    return SaveResult::Failed;
+  }
+  std::lock_guard<std::mutex> lock(credentialMutex);
+  credentials.swap(next);
+  lastConnectedSsid = network.ssid;
+  return SaveResult::Saved;
 }
 
 bool WifiCredentialStore::fromJson(JsonVariantConst doc) {

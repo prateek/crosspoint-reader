@@ -597,72 +597,40 @@ BookOrbitSyncClient::Error BookOrbitSyncClient::getProgress(const std::string& d
   addAuthHeaders(http);
 
   const int httpCode = http.GET();
-  lastHttpCode = httpCode;
-  lastTransportError = (httpCode < 0) ? httpCode : 0;
-
-  if (httpCode == 200) {
-    String responseBody = http.getString();
-    http.end();
-
-    JsonDocument doc;
-    const DeserializationError error = deserializeJson(doc, responseBody);
-
-    if (error) {
-      logJsonParseFailure("Get progress", error, responseBody.c_str());
-      return JSON_ERROR;
-    }
-
-    outProgress.document = documentHash;
-    outProgress.progress = doc["progress"].as<std::string>();
-    outProgress.percentage = doc["percentage"].as<float>();
-    outProgress.device = doc["device"].as<std::string>();
-    outProgress.deviceId = doc["device_id"].as<std::string>();
-    outProgress.timestamp = doc["timestamp"].as<int64_t>();
-
-    LOG_DBG("BookOrbit", "Got progress: %.2f%% at %s", outProgress.percentage * 100, outProgress.progress.c_str());
-    return OK;
-  }
-
+  const String body = httpCode == 200 ? http.getString() : String();
   http.end();
-  LOG_DBG("BookOrbit", "Get progress response: %d", httpCode);
-
-  if (httpCode == 401) return AUTH_FAILED;
-  if (httpCode == 404) return NOT_FOUND;
-  if (httpCode < 0) return transportFailure();
-  return SERVER_ERROR;
 #else
   std::string body;
   const int httpCode = sendBookOrbitRequest("GET", url, nullptr, body);
+#endif
   lastHttpCode = httpCode > 0 ? httpCode : 0;
   lastTransportError = httpCode < 0 ? httpCode : 0;
   LOG_DBG("BookOrbit", "Get progress response: %d", httpCode);
-
   if (httpCode < 0) return transportFailure();
-
-  if (httpCode == 200 && !body.empty()) {
-    JsonDocument doc;
-    const DeserializationError error = deserializeJson(doc, body);
-
-    if (error) {
-      logJsonParseFailure("Get progress", error, body.c_str());
-      return JSON_ERROR;
-    }
-
-    outProgress.document = documentHash;
-    outProgress.progress = doc["progress"].as<std::string>();
-    outProgress.percentage = doc["percentage"].as<float>();
-    outProgress.device = doc["device"].as<std::string>();
-    outProgress.deviceId = doc["device_id"].as<std::string>();
-    outProgress.timestamp = doc["timestamp"].as<int64_t>();
-
-    LOG_DBG("BookOrbit", "Got progress: %.2f%% at %s", outProgress.percentage * 100, outProgress.progress.c_str());
-    return OK;
-  }
-
   if (httpCode == 401) return AUTH_FAILED;
   if (httpCode == 404) return NOT_FOUND;
-  return SERVER_ERROR;
-#endif
+  if (httpCode != 200) return SERVER_ERROR;
+
+  JsonDocument doc;
+  const DeserializationError error = deserializeJson(doc, body.c_str(), body.length());
+  if (error) {
+    logJsonParseFailure("Get progress", error, body.c_str());
+    return JSON_ERROR;
+  }
+  if (!doc.is<JsonObjectConst>()) return JSON_ERROR;
+  // BookOrbit returns {} for an unread book. A reset to 0% and a percentage-only
+  // position are both real saves and must still go through conflict resolution.
+  if (doc.size() == 0) return NOT_FOUND;
+  if (!doc["percentage"].is<float>() && !doc["progress"].is<const char*>()) return JSON_ERROR;
+
+  outProgress.document = documentHash;
+  outProgress.progress = doc["progress"] | "";
+  outProgress.percentage = doc["percentage"].as<float>();
+  outProgress.device = doc["device"] | "";
+  outProgress.deviceId = doc["device_id"] | "";
+  outProgress.timestamp = doc["timestamp"].as<int64_t>();
+  LOG_DBG("BookOrbit", "Got progress: %.2f%% at %s", outProgress.percentage * 100, outProgress.progress.c_str());
+  return OK;
 }
 
 BookOrbitSyncClient::Error BookOrbitSyncClient::updateProgress(const KOReaderProgress& progress) {

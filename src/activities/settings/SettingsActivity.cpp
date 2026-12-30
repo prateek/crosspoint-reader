@@ -49,6 +49,7 @@
 #include "SettingsList.h"
 #include "SilentRestart.h"
 #include "StatusBarSettingsActivity.h"
+#include "activities/network/PhoneWifiActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/plugins/PluginCatalogActivity.h"
 #include "activities/reader/GlobalReadingStats.h"
@@ -1643,6 +1644,11 @@ void SettingsActivity::toggleCurrentSetting() {
         startActivityForResult(std::make_unique<OpdsServerListActivity>(renderer, mappedInput), resultHandler);
 #endif
         break;
+#if defined(CROSSINK_WS397)
+      case SettingAction::PhoneWifi:
+        startActivityForResult(std::make_unique<PhoneWifiActivity>(renderer, mappedInput), resultHandler);
+        break;
+#endif
       case SettingAction::Network:
         startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput, false),
                                [](const ActivityResult&) {

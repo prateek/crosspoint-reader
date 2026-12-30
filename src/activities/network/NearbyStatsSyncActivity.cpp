@@ -304,7 +304,7 @@ bool NearbyStatsSyncActivity::prepareLocalStats() {
   // Ensure a valid local stats payload exists before exchanging stats.
   GlobalReadingStats::load().save();
 
-  if (!GlobalReadingStats::exportLocal(localStats_.data(), localStats_.size())) {
+  if (GlobalReadingStats::exportLocal(localStats_.data(), localStats_.size()) != GlobalReadingStats::ExportResult::Ok) {
     setError("local stats unavailable");
     return false;
   }

@@ -51,6 +51,8 @@ class WifiCredentialStore : public PersistableStore<WifiCredentialStore> {
 
   // Credential management
   bool addCredential(const std::string& ssid, const std::string& password);
+  enum class SaveResult { Saved, Full, Failed };
+  SaveResult saveVerified(const WifiCredential& network);
   WifiRole roleFor(const std::string& ssid) const;
   bool setHome(const std::string& ssid) { return cycleRole(ssid, true); }
   bool cycleRole(const std::string& ssid, bool homeOnly = false);

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Reader Wi-Fi</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fffaf1;color:#193635;font:16px/1.45 system-ui,sans-serif}
+main{max-width:29rem;padding:clamp(20px,6vw,32px);margin:auto}
+header{display:flex;align-items:center;gap:11px;color:#964728;letter-spacing:.16em;font-weight:750;font-size:12px}
+h1{font:normal 2.1rem/1.1 Georgia,serif;letter-spacing:-.02em;margin:24px 0 10px}
+p,small{color:#4b605b;margin:0 0 16px}
+small{display:block;margin:7px 0 0;font-size:.89rem}
+label{display:block;font-size:.9rem;font-weight:650;margin:17px 0 6px}
+button,input,select{font:inherit;color:inherit;background:white;padding:12px;width:100%;height:50px;border:1px solid #8c9b93;border-radius:10px}
+input:focus,select:focus,button:focus-visible{outline:3px solid #c85a24;outline-offset:2px}
+button{cursor:pointer;border:none;color:white;background:#164944;font-weight:650;margin-top:20px}
+button:disabled{opacity:.55}
+.password{position:relative}
+.password input{padding-right:75px}
+.password button{position:absolute;top:1px;right:1px;width:72px;height:48px;background:none;color:#165950;margin:0;font-size:.92rem}
+#status{color:#893719;margin-top:12px}
+#done{margin-top:36px}
+</style>
+<main>
+<header><svg width="42" height="34" viewBox="0 0 42 34" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round" aria-hidden="true"><path d="M21 30Q13 23 2 25V7Q12 6 21 13Q30 6 40 7V25Q29 23 21 30ZM21 13V30M17 3H25M21 0V7"/></svg>CROSSINK &nbsp;/&nbsp; WI-FI</header>
+<section id="setup">
+<h1>Connect your reader</h1>
+<p>Choose a 2.4 GHz network. Your password goes directly to the reader.</p>
+<form autocomplete="off" method="post" action="/join">
+<label for="role">Use this network for</label>
+<select id="role">
+<option value="regular">Everyday reading</option>
+<option value="home">Home + automatic updates</option>
+<option value="hotspot">Phone hotspot backup</option>
+</select>
+<small id="hint"></small>
+<div id="nearby" hidden>
+<label for="list">Nearby networks</label>
+<select id="list"><option value="">Enter a network name</option></select>
+</div>
+<div id="manual">
+<label for="ssid">Network name</label>
+<input id="ssid" required autocapitalize="none" spellcheck="false" maxlength="32" autocorrect="off">
+</div>
+<label for="password">Wi-Fi password</label>
+<div class="password">
+<input id="password" required type="password" autocapitalize="none" spellcheck="false" autocomplete="off" autocorrect="off" minlength="8" maxlength="63">
+<button id="show" type="button" aria-controls="password">Show</button>
+</div>
+<button id="send" disabled>Send to reader</button>
+<p id="status" role="status">Connecting to your reader...</p>
+</form>
+</section>
+<section id="done" hidden tabindex="-1">
+<h1>Check your reader</h1>
+<p>The setup network will close now. That's expected.</p>
+<p id="enable" hidden>Turn on your phone's hotspot. On iPhone, enable Allow Others to Join and Maximize Compatibility if available. Keep that screen open.</p>
+<p>Check the network name on the reader, then press the center button. The reader saves the password only after it connects.</p>
+</section>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const form = document.querySelector('form');
+let token = '';
+function refresh() {
+  const role = el('role').value;
+  el('hint').textContent = {
+    regular: 'For downloads and syncing.',
+    home: 'Use your own trusted Wi-Fi. Updates can install while charging.',
+    hotspot: 'Enter your phone name and hotspot password. Turn on the hotspot after sending.'
+  }[role];
+  el('nearby').hidden = role === 'hotspot' || el('list').options.length < 2;
+  el('manual').hidden = !el('nearby').hidden && el('list').value !== '';
+  el('ssid').disabled = el('manual').hidden;
+}
+el('role').onchange = el('list').onchange = refresh;
+refresh();
+el('show').onclick = () => {
+  const hide = el('password').type === 'text';
+  el('password').type = hide ? 'password' : 'text';
+  el('show').textContent = hide ? 'Show' : 'Hide';
+};
+fetch('/networks', {cache:'no-store'}).then(r => r.json()).then(data => {
+  token = data.token;
+  for (const name of data.networks) el('list').add(new Option(name, name));
+  if (data.networks.length) el('list').selectedIndex = 1;
+  refresh();
+  el('send').disabled = false;
+  el('status').textContent = '';
+}).catch(() => { el('status').textContent = 'Reconnect to the reader and reload this page.'; });
+form.onsubmit = async event => {
+  event.preventDefault();
+  const role = el('role').value;
+  const ssid = el(el('manual').hidden ? 'list' : 'ssid').value;
+  const password = el('password').value;
+  if (!ssid || new Blob([ssid]).size > 32 || new Blob([password]).size > 63) {
+    el('status').textContent = 'Use up to 32 bytes for the name and 8 to 63 bytes for the password.';
+    return;
+  }
+  el('send').disabled = true;
+  el('status').textContent = 'Sending...';
+  try {
+    const r = await fetch('/join', {method:'POST',headers:{'Content-Type':'application/json','X-Reader-Setup':token},
+      body:JSON.stringify({ssid,password,role})});
+    if (r.status !== 202) throw new Error();
+    el('password').value = '';
+    el('setup').hidden = true;
+    el('done').hidden = false;
+    el('enable').hidden = role !== 'hotspot';
+    el('done').focus();
+  } catch {
+    el('status').textContent = 'Check the reader. If it still shows a code, reconnect and try again.';
+    el('send').disabled = false;
+  }
+};
+</script>
+</html>

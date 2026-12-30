@@ -2004,7 +2004,8 @@ void setup() {
     SETTINGS.lineHeightPercent = 110;
     SETTINGS.pluginsEnabled = 0;
     SETTINGS.pluginHubPromptHidden = 1;
-    SETTINGS.shortPwrBtn = CrossPointSettings::IGNORE;
+    // BOOT already generates Back. Ignore also maps its release to Confirm on this board.
+    SETTINGS.shortPwrBtn = CrossPointSettings::WAKE_ONLY;
     SETTINGS.longPwrBtn = CrossPointSettings::SLEEP;
     if (managed::user[0]) strlcpy(SETTINGS.deviceName, managed::user, sizeof(SETTINGS.deviceName));
     bool ready = SETTINGS.saveToFile();

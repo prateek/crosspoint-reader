@@ -6,8 +6,11 @@ from __future__ import annotations
 import time
 
 from formats import read_progress_bin, write_progress_bin
-from server import device, load_seed, open_in_web_reader, peer_device, web_session
-from sim import LIBRARY, SIM_DEVICE_ID, run_simulator, sd_card, sleep_sync, sync
+from kosync import request_json
+from server import (FRESH_BOOK, admin_book, device, load_seed, open_in_web_reader, peer_device,
+                    server_with_failing_progress, web_session)
+from sim import (BOOKORBIT_SYNC_FAILED, LIBRARY, POWER_PRESS, SIM_DEVICE_ID, run_simulator,
+                 sd_card, sleep_sync, sync)
 
 
 def scenario_sync_progress_pull() -> None:
@@ -45,6 +48,84 @@ def scenario_sync_progress_push() -> None:
     remote = device(manifest, manifest["peer_device_id"]).get_progress(seeded["hash"])
     assert float(remote.get("percentage", 0)) > 0.5, f"server progress not advanced: {remote}"
     assert remote.get("device_id") == SIM_DEVICE_ID, f"unexpected device id: {remote}"
+
+
+def scenario_sleep_sync_first_book() -> None:
+    """A book with no saved position syncs on the first two sleeps without a choice or a seeded marker."""
+    manifest, books = load_seed()
+    book = books[FRESH_BOOK["first_sleep"]]
+    digest = book["hash"]
+    peer = peer_device(manifest)
+    assert peer.get_progress(digest) == {}, "expected BookOrbit's empty first reading position"
+
+    with sd_card(manifest) as fs:
+        fs.enable_sync_on_sleep()
+        path = fs.open_book(book, progress=(2, 0, 1))
+        assert fs.read_sync_marker(digest) is None
+        previous = 0
+        for chapter in (2, 4):
+            if chapter == 4:
+                write_progress_bin(fs.progress_file(path), chapter, 0, 1)
+                fs.set_open_book(path)
+            output = sleep_sync(fs)
+            assert "progress left for the next manual sync" not in output, "sleep asked for manual sync"
+            remote = peer.get_progress(digest)
+            assert remote.get("device_id") == SIM_DEVICE_ID, f"missing automatic upload: {remote}"
+            assert remote["percentage"] > previous and remote["progress"], remote
+            previous = remote["percentage"]
+            marker = fs.read_sync_marker(digest)
+            assert marker and marker["timestamp"] > 0 and marker["position"] == (chapter, 0, 1), marker
+
+
+def scenario_sleep_sync_first_offline() -> None:
+    """Turn pages offline, sleep and wake. The first connected sleep must send both the page and reading time."""
+    manifest, books = load_seed()
+    book = books[FRESH_BOOK["first_offline"]]
+    digest = book["hash"]
+    peer = peer_device(manifest)
+    assert peer.get_progress(digest) == {}
+
+    with sd_card(manifest) as fs:
+        fs.enable_sync_on_sleep()
+        path = fs.open_book(book, progress=(1, 0, 1))
+        fs.set_asleep_in_book(path)
+        wifi = fs.crosspoint / "wifi.json"
+        saved = wifi.read_bytes()
+        wifi.unlink()
+        output = run_simulator(fs, "6000:RIGHT;13000:RIGHT;19000:POWER:120;22000:QUIT",
+                               choice="none", timeout_s=30, wake_into_reader=True)
+        assert "Entering deep sleep" in output and "Sleep sync starting" not in output
+        local = read_progress_bin(fs.progress_file(path))
+        assert local and local["page"] > 0, local
+        queue = fs.state_dir(digest) / "bookorbit_stats.bin"
+        assert queue.is_file() and queue.stat().st_size > 4
+        assert peer.get_progress(digest) == {} and fs.read_sync_marker(digest) is None
+
+        wifi.write_bytes(saved)
+        output = run_simulator(fs, POWER_PRESS, choice="none", timeout_s=60, wake_into_reader=True)
+        assert "Entering activity: EpubReader" in output and "Sleep sync over" in output
+        marker = fs.read_sync_marker(digest)
+        assert marker and marker["position"][:2] == (local["spine"], local["page"]), marker
+        assert not queue.exists()
+    remote = peer.get_progress(digest)
+    assert remote.get("device_id") == SIM_DEVICE_ID and remote["percentage"] > 0, remote
+    admin, book_id = admin_book(manifest, book)
+    data = request_json("GET", admin.api(f"/books/{book_id}/sessions"), admin._headers(), ok=(200,))
+    assert any(row["source"] == "koreader" and row["durationSeconds"] > 0 for row in data["items"]), data
+
+
+def scenario_sleep_sync_invalid_reply() -> None:
+    """A broken or unrelated successful response cannot be mistaken for a new book."""
+    manifest, _ = load_seed()
+    book = manifest["progress"][6]
+    for reply in (b"null", b"[]", b'{"error":"unavailable"}', b"{"):
+        with sd_card(manifest) as fs, server_with_failing_progress(200, reply) as url:
+            fs.enable_sync_on_sleep()
+            fs.update_bookorbit(serverUrl=url)
+            fs.open_book(book, progress=(3, 0, 1))
+            output = sleep_sync(fs)
+            assert f"Sleep sync over (state={BOOKORBIT_SYNC_FAILED})" in output, reply
+            assert "uploading local" not in output and fs.read_sync_marker(book["hash"]) is None, reply
 
 
 def scenario_sleep_sync_push() -> None:

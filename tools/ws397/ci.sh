@@ -39,6 +39,8 @@ case "${1-}" in
     if [[ $(uname) == Linux ]]; then export PLATFORMIO_BUILD_FLAGS="-lcrypto -Wl,--allow-multiple-definition"; fi
     pio run -e simulator
     python3 tools/ws397/screens.py .pio/build/simulator/program build/screens --reference tools/ws397/reference
+    python3 scripts/run_stats_upload_smoke_test.py
+    python3 tools/ws397/phone_wifi.py .pio/build/simulator/program
     ;;
   integration)
     export COMPOSE_PROJECT_NAME="ws397-ci-$$"

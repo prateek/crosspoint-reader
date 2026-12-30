@@ -99,12 +99,24 @@ void verifyStatsUploadContract() {
   std::vector<char> payload(StatsUploadPayload::CAPACITY);
   GlobalReadingStats global;
   require(!GlobalReadingStats::loadForUpload(global), "missing global stats must not export zeros");
+  char backupName[64] = {};
+  require(backupGlobalStats(false, backupName, sizeof(backupName)) && !backupName[0],
+          "automatic backup skips empty history");
+  require(!backupGlobalStats(true), "manual backup cannot export empty history");
+  const auto statsPath = StatsStorage::localPath("/.crosspoint/global_stats.bin");
+  require(Storage.writeFile(statsPath.c_str(), "bad"), "create malformed stats file");
+  require(!backupGlobalStats(false), "corrupt history must not be treated as empty");
+  require(Storage.remove(statsPath.c_str()), "remove malformed fixture");
   global.totalSessions = 12;
   global.totalReadingSeconds = 3456;
   global.readingHistoryAnchorDay = 9769;
   global.readingHistoryBits[0] = 7;
   global.save();
   GlobalReadingStats loaded;
+  require(backupGlobalStats(false, backupName, sizeof(backupName)) && backupName[0], "first automatic backup");
+  const auto snapshot = std::string("/.crossink-stats-backup/") + backupName;
+  require(GlobalReadingStats::readBackup(snapshot.c_str(), loaded) && loaded.totalReadingSeconds == 3456,
+          "automatic backup preserves saved history");
   require(GlobalReadingStats::loadForUpload(loaded) && loaded.totalReadingSeconds == 3456, "checked global read");
   require(StatsUploadPayload::global(payload.data(), payload.size(), "crossink-test", loaded), "global serialization");
   JsonDocument json;

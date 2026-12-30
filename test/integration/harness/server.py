@@ -48,6 +48,8 @@ FRESH_BOOK = {
     "book_update_offer": 51,
     "bookmark_pull_same_chapter": 50,
     "bookmark_recover_lost": 52,
+    "first_sleep": 53,
+    "first_offline": 54,
 }
 
 
@@ -183,9 +185,9 @@ def reset_sim_bookmarks(manifest: dict, book_hash: str) -> None:
 
 
 @contextlib.contextmanager
-def server_with_failing_progress():
+def server_with_failing_progress(status_code: int = 500, reply: bytes = b'{"message":"injected"}'):
     """A local stand-in for the server, yielding its URL: it forwards every request to the
-    real one except those for reading progress, which it answers with a 500. The server
+    real one except those for reading progress, which it answers with the supplied response. The server
     is up, its dashboard answers, and a book's sync fails."""
     upstream = BASE_URL.rstrip("/")
     dropped = {"host", "connection", "accept-encoding", "content-length", "transfer-encoding"}
@@ -200,7 +202,7 @@ def server_with_failing_progress():
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length) if length else None
             if "/syncs/progress" in self.path:
-                status, headers, data = 500, {"Content-Type": "application/json"}, b'{"message":"injected"}'
+                status, headers, data = status_code, {"Content-Type": "application/json"}, reply
             else:
                 request = urllib.request.Request(
                     upstream + self.path, data=body, method=self.command,

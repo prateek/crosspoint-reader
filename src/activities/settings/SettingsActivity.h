@@ -64,6 +64,9 @@ enum class SettingAction {
   DownloadFonts,
   TtfRendering,
   ClockSync,
+#if defined(CROSSINK_WS397)
+  PhoneWifi,
+#endif
 };
 
 struct SettingInfo {

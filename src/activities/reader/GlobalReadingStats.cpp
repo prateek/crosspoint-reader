@@ -298,27 +298,35 @@ static StatsLoadOutcome loadFromFile(const char* path, GlobalReadingStats& out, 
   return outcome;
 }
 
-bool GlobalReadingStats::loadForUpload(GlobalReadingStats& stats) {
+static StatsLoadResult loadSavedStats(GlobalReadingStats& stats) {
   stats = {};
-  if (s_blockDestructiveSave) return false;
+  if (s_blockDestructiveSave) return StatsLoadResult::Invalid;
   const std::string path = StatsStorage::localPath(GLOBAL_STATS_PATH);
-  if (path.empty()) return false;
+  if (path.empty()) return StatsLoadResult::Invalid;
   if (Storage.exists((path + ".recovery").c_str())) {
     s_blockDestructiveSave = true;
-    return false;
+    return StatsLoadResult::Invalid;
   }
-  const auto primary = loadFromFile(path.c_str(), stats, true);
-  if (primary.result == StatsLoadResult::Ok) return true;
-  if (primary.result == StatsLoadResult::NewerFormat) return false;
-  const auto backup = loadFromFile((path + ".bak").c_str(), stats);
-  return backup.result == StatsLoadResult::Ok;
+  const auto primary = loadFromFile(path.c_str(), stats, true).result;
+  if (primary == StatsLoadResult::Ok || primary == StatsLoadResult::NewerFormat) return primary;
+  const auto backup = loadFromFile((path + ".bak").c_str(), stats).result;
+  // Both independent directory checks must confirm absence before a backup can be skipped.
+  if (backup == StatsLoadResult::Missing) return primary;
+  return backup;
 }
 
-bool GlobalReadingStats::exportLocal(uint8_t* data, size_t capacity) {
+bool GlobalReadingStats::loadForUpload(GlobalReadingStats& stats) {
+  return loadSavedStats(stats) == StatsLoadResult::Ok;
+}
+
+GlobalReadingStats::ExportResult GlobalReadingStats::exportLocal(uint8_t* data, size_t capacity) {
+  if (!data || capacity < CURRENT_FILE_SIZE) return ExportResult::Error;
   GlobalReadingStats stats;
-  if (!data || capacity < CURRENT_FILE_SIZE || !loadForUpload(stats)) return false;
+  const auto result = loadSavedStats(stats);
+  if (result == StatsLoadResult::Missing) return ExportResult::Missing;
+  if (result != StatsLoadResult::Ok) return ExportResult::Error;
   serializeStats(stats, data);
-  return true;
+  return ExportResult::Ok;
 }
 
 GlobalReadingStats GlobalReadingStats::load() {

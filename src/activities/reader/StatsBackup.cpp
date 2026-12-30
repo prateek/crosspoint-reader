@@ -103,13 +103,6 @@ bool chooseBackupName(const bool manual, char* out, const size_t outLen) {
   return nextIncrementingBackupName(out, outLen);
 }
 
-bool readStatsFile(std::array<uint8_t, GlobalReadingStats::CURRENT_FILE_SIZE>& buffer, size_t& outSize) {
-  outSize = 0;
-  if (!GlobalReadingStats::exportLocal(buffer.data(), buffer.size())) return false;
-  outSize = GlobalReadingStats::CURRENT_FILE_SIZE;
-  return true;
-}
-
 bool writeBackupFile(const char* path, const uint8_t* data, const size_t size) {
   // Reuse the stats slot format: verify with CRC and retain the preceding save
   // instead of deleting the only same-day backup before a rename can fail.
@@ -193,6 +186,11 @@ bool findLatestStatsBackup(char* outFileName, const size_t capacity) {
 }
 
 bool backupGlobalStats(const bool manual, char* outFileName, const size_t outFileNameLen) {
+  std::array<uint8_t, GlobalReadingStats::CURRENT_FILE_SIZE> data{};
+  const auto result = GlobalReadingStats::exportLocal(data.data(), data.size());
+  if (result == GlobalReadingStats::ExportResult::Missing) return !manual;
+  if (result != GlobalReadingStats::ExportResult::Ok) return false;
+
   if (!Storage.ensureDirectoryExists(BACKUP_DIR)) {
     LOG_ERR(LOG_TAG, "Could not create stats backup directory: %s", BACKUP_DIR);
     return false;
@@ -204,10 +202,6 @@ bool backupGlobalStats(const bool manual, char* outFileName, const size_t outFil
     return false;
   }
 
-  std::array<uint8_t, GlobalReadingStats::CURRENT_FILE_SIZE> data{};
-  size_t dataSize = 0;
-  if (!readStatsFile(data, dataSize)) return false;
-
   char backupPath[128];
   const int pathWritten = snprintf(backupPath, sizeof(backupPath), "%s/%s", BACKUP_DIR, fileName);
   if (pathWritten <= 0 || static_cast<size_t>(pathWritten) >= sizeof(backupPath)) {
@@ -215,7 +209,7 @@ bool backupGlobalStats(const bool manual, char* outFileName, const size_t outFil
     return false;
   }
 
-  if (!manual && Storage.exists(backupPath) && backupFileMatches(backupPath, data.data(), dataSize)) {
+  if (!manual && Storage.exists(backupPath) && backupFileMatches(backupPath, data.data(), data.size())) {
     if (outFileName != nullptr && outFileNameLen > 0) {
       copyString(fileName, outFileName, outFileNameLen);
     }
@@ -223,7 +217,7 @@ bool backupGlobalStats(const bool manual, char* outFileName, const size_t outFil
     return true;
   }
 
-  if (!writeBackupFile(backupPath, data.data(), dataSize)) return false;
+  if (!writeBackupFile(backupPath, data.data(), data.size())) return false;
   pruneBackups(DEFAULT_BACKUP_KEEP_COUNT);
 
   if (outFileName != nullptr && outFileNameLen > 0) {

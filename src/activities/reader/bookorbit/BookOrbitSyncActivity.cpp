@@ -435,6 +435,18 @@ void BookOrbitSyncActivity::performSync() {
   }
 
   if (result == BookOrbitSyncClient::NOT_FOUND) {
+    // An obsolete or unknown file can get the same empty reply as a new book.
+    // The sidecar exchanges above distinguish these before the first upload.
+    if (documentIncompatible()) {
+      if (!sleepSync) offerBookUpdate();
+      return;
+    }
+    if (highlights.documentUnmatched()) {
+      LOG_INF("BookOrbit", "No matching library book, keeping local progress");
+      syncSession.reset();
+      if (!sleepSync) fail(tr(STR_NO_REMOTE_MSG));
+      return;
+    }
     if (smartSyncEnabled() || sleepSync) {
       LOG_DBG("BookOrbit", "Smart sync: no remote progress, uploading local %.6f", localProgress.percentage);
       performUpload();

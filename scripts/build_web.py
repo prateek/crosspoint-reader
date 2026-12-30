@@ -163,6 +163,9 @@ print(f"{'StyleCss':18} {orig:>7}B -> {comp:>6}B gz")
 
 # Logo (already PNG-compressed: served raw at /logo.png).
 emit_header(os.path.join(OUT, "LogoPng.generated.h"), "LogoPng", logo_png)
+# The temporary setup network has no access to portal assets or file transfer.
+emit_header(os.path.join(OUT, "PhoneWifi.generated.h"), "PhoneWifiPage",
+            read(WEB, "wifi-setup.html").encode("utf-8"))
 print(f"{'LogoPng':18} {len(logo_png):>7}B raw")
 
 # jszip stays a separate cached asset; pre-minified, so just gzip it.
