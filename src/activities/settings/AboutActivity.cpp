@@ -166,7 +166,7 @@ void AboutActivity::onExport(const fui::ActionEvent&, void* user) {
 void AboutActivity::chooseExportScope() {
 #if defined(CROSSINK_WS397) && !defined(SIMULATOR)
   const StrId choices[] = {StrId::STR_CANCEL, StrId::STR_SUPPORT_DEVICE_ONLY, StrId::STR_WS_SHARE};
-  scopePopup.show(StrId::STR_SUPPORT_SCOPE, choices, managed::configured ? 3 : 2, 0, [this](int index) {
+  scopePopup.show(StrId::STR_SUPPORT_SCOPE, choices, managed::canReport() ? 3 : 2, 0, [this](int index) {
     if (index == 1) confirmExport(false);
     if (index != 2) return;
     auto prompt = makeUniqueNoThrow<ConfirmationActivity>(

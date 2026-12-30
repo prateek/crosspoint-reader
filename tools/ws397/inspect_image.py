@@ -5,6 +5,11 @@ import re
 import sys
 
 
+def verification_key():
+    header = (Path(__file__).resolve().parents[2] / "src/network/Ws397ReleaseKey.h").read_text()
+    return header.split('R"PEM(')[1].split(')PEM"')[0].encode()
+
+
 def check(image: bytes, version: str):
     if not 1024 <= len(image) <= 0x640000:
         raise ValueError("Application does not fit a WS397 OTA slot")
@@ -12,7 +17,11 @@ def check(image: bytes, version: str):
         raise ValueError("Expected ESP32-S3 application")
     if image[23] != 1 or hashlib.sha256(image[:-32]).digest() != image[-32:]:
         raise ValueError("Invalid ESP-IDF image digest")
-    for marker in (b"CROSSPOINT-BOARD-V1:ws397;", b"CrossInk " + version.encode() + b"\0", b"boot-check"):
+    for marker in (
+        b"CROSSPOINT-BOARD-V1:ws397;", b"CrossInk " + version.encode() + b"\0", b"boot-check",
+        verification_key(), b"https://raw.githubusercontent.com/prateek/crosspoint-reader/ws397-ota/stable.json",
+        b"https://github.com/prateek/crosspoint-reader/releases/download/ws397-v",
+    ):
         if marker not in image:
             raise ValueError(f"Missing marker {marker}")
     # wolfSSL carries PEM delimiter strings as part of its parser.

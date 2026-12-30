@@ -2007,19 +2007,8 @@ void setup() {
     // BOOT already generates Back. Ignore also maps its release to Confirm on this board.
     SETTINGS.shortPwrBtn = CrossPointSettings::WAKE_ONLY;
     SETTINGS.longPwrBtn = CrossPointSettings::SLEEP;
-    if (managed::user[0]) strlcpy(SETTINGS.deviceName, managed::user, sizeof(SETTINGS.deviceName));
-    bool ready = SETTINGS.saveToFile();
-    if (!Storage.exists(BookOrbitCredentialStore::getFilePath()) && KOREADER_STORE.hasCredentials() &&
-        managed::configured && managed::user[0] && KOREADER_STORE.getUsername() == managed::user &&
-        KOREADER_STORE.getBaseUrl() == std::string(managed::origin) + "/api/v1/koreader") {
-      BOOKORBIT_STORE.setServerUrl(managed::origin);
-      BOOKORBIT_STORE.setCredentials(KOREADER_STORE.getUsername(), KOREADER_STORE.getPassword());
-      BOOKORBIT_STORE.setDownloadFolder("/Books/BookOrbit");
-      BOOKORBIT_STORE.setSyncBehavior(BookOrbitSyncBehavior::SMART);
-      BOOKORBIT_STORE.setSyncOnSleep(true);
-      ready = BOOKORBIT_STORE.saveToFile() && ready;
-    }
-    if (ready) Storage.writeFile(profile, "1");
+    // Account settings live on the card. A new installation never adopts an unrelated KOReader login.
+    if (SETTINGS.saveToFile()) Storage.writeFile(profile, "1");
   }
 #endif
 #if FREEINK_DEVICE_EEGO_A4
@@ -2385,8 +2374,9 @@ void setup() {
 #endif
 #if defined(CROSSINK_WS397) && !defined(SIMULATOR)
   if (managed::pending()) {
-    const bool ok = Storage.ready() && settingsLoaded && (!managed::configured || BOOKORBIT_STORE.hasCredentials()) &&
-                    activityManager.requestUpdateAndWait()==RequestUpdateResult::Rendered && Storage.syncFilesystem();
+    const bool accountOk = !Storage.exists(BookOrbitCredentialStore::getFilePath()) || BOOKORBIT_STORE.hasCredentials();
+    const bool ok = Storage.ready() && settingsLoaded && accountOk &&
+                    activityManager.requestUpdateAndWait() == RequestUpdateResult::Rendered && Storage.syncFilesystem();
     managed::finishBoot(ok);
   }
 #endif

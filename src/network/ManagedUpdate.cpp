@@ -23,6 +23,8 @@
 #include "OtaUpdater.h"
 #include "SavedWifiConnect.h"
 #include "WifiCredentialStore.h"
+#include "Ws397Channel.h"
+#include "Ws397ReleaseKey.h"
 
 #if !CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
 #error "WS397 requires a rollback-enabled bootloader"
@@ -61,14 +63,8 @@ void finishBoot(bool healthy) {
     deadline = nullptr;
   }
 }
-std::vector<HttpDownloader::Header> credentials() {
-  if (!configured || !BOOKORBIT_STORE.hasCredentials() ||
-      (user[0] && BOOKORBIT_STORE.getUsername() != user) ||
-      BOOKORBIT_STORE.getBaseUrl() != std::string(origin) + "/api/v1/koreader")
-    return {};
-  return {{"x-auth-user", BOOKORBIT_STORE.getUsername()},
-          {"x-auth-key", BOOKORBIT_STORE.getMd5Password()},
-          {"Accept-Encoding", "identity"}};
+bool canReport() {
+  return BOOKORBIT_STORE.hasCredentials() && !ws397::reportUrl(BOOKORBIT_STORE.getBaseUrl()).empty();
 }
 void checkConnection() {
   if (WiFi.status() == WL_CONNECTED) return;
@@ -78,22 +74,23 @@ void checkConnection() {
     halClock.syncSystemTimeFromNTP();
     login = static_cast<int>(BookOrbitSyncClient::authenticate());
     OtaUpdater updater;
-    update = configured ? static_cast<int>(updater.checkForUpdate()) : -1;
+    update = static_cast<int>(updater.checkForUpdate());
   }
   SavedWifiConnect::disconnect();
   logSerial.printf("CHECK:version=%s wifi=%d login=%d feed=%d battery=%u pending=%d\n", AppVersion::version(), joined,
                    login, update, powerManager.getBatteryPercentage(), pending());
 }
 bool shareDiagnostics() {
-  const auto auth = credentials();
-  if (auth.empty() || WiFi.status() == WL_CONNECTED) return false;
+  const auto url = ws397::reportUrl(BOOKORBIT_STORE.getBaseUrl());
+  if (url.empty() || !BOOKORBIT_STORE.hasCredentials() || WiFi.status() == WL_CONNECTED) return false;
   bool sent = false;
   if (SavedWifiConnect::connect([]() { return false; })) {
     halClock.syncSystemTimeFromNTP();
     freeink::SecureHttpClient http;
     http.setFollowRedirects(0);
-    if (http.begin(std::string(feed) + "support")) {
-      for (const auto& header : auth) http.addHeader(header.first, header.second);
+    if (http.begin(url)) {
+      http.addHeader("x-auth-user", BOOKORBIT_STORE.getUsername());
+      http.addHeader("x-auth-key", BOOKORBIT_STORE.getMd5Password());
       http.addHeader("Content-Type", "application/json");
       JsonDocument doc;
       doc["version"] = AppVersion::version();
@@ -145,7 +142,7 @@ bool canInstall() {
          powerManager.getBatteryPercentage() >= 30;
 }
 void onSleep(bool (*waking)()) {
-  if (!configured || waking() || WiFi.status() != WL_CONNECTED || WIFI_STORE.roleFor(WiFi.SSID().c_str()) != WifiRole::Home ||
+  if (waking() || WiFi.status() != WL_CONNECTED || WIFI_STORE.roleFor(WiFi.SSID().c_str()) != WifiRole::Home ||
       !canInstall())
     return;
   const time_t now = time(nullptr);
