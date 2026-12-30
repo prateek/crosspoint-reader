@@ -1,8 +1,9 @@
 """Check the public WS397 application before packaging."""
-from pathlib import Path
+
 import hashlib
 import re
 import sys
+from pathlib import Path
 
 
 def verification_key():
@@ -18,8 +19,11 @@ def check(image: bytes, version: str):
     if image[23] != 1 or hashlib.sha256(image[:-32]).digest() != image[-32:]:
         raise ValueError("Invalid ESP-IDF image digest")
     for marker in (
-        b"CROSSPOINT-BOARD-V1:ws397;", b"CrossInk " + version.encode() + b"\0", b"boot-check",
-        verification_key(), b"https://raw.githubusercontent.com/prateek/crosspoint-reader/ws397-ota/stable.json",
+        b"CROSSPOINT-BOARD-V1:ws397;",
+        b"CrossInk " + version.encode() + b"\0",
+        b"boot-check",
+        verification_key(),
+        b"https://raw.githubusercontent.com/prateek/crosspoint-reader/ws397-ota/stable.json",
         b"https://github.com/prateek/crosspoint-reader/releases/download/ws397-v",
     ):
         if marker not in image:

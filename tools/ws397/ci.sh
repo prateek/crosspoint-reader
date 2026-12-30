@@ -19,6 +19,7 @@ case "${1-}" in
     sha256sum "$name" FIRMWARE_COMMIT SDK_COMMIT > SHA256SUMS
     ;;
   host)
+    python3 tools/ws397/test_publish.py
     c++ -std=c++20 -Wall -Werror -Isrc/network tools/ws397/channel.cpp -o /tmp/ws397-channel
     /tmp/ws397-channel
     c++ -std=c++17 -Wall -Werror -Ifreeink-sdk/libs/hardware/InputManager/include -Ilib/hal tools/ws397/keys.cpp -o /tmp/ws397-keys

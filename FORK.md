@@ -23,7 +23,7 @@ The simulator checks screen images, statistics uploads, backups and Wi-Fi onboar
 - The reader uses a microSD card for books and settings. SDMMC runs at 20 MHz. Protect the card as you would a saved login. On first use of this port, the reader selects the BookOrbit dashboard, 14-point Bitter, cover sleep and the WS397 key mapping. It disables plugins. Configure BookOrbit in Settings. When a cover is missing the sleep screen uses the device name.
 - With smart sync on sleep enabled, read a downloaded BookOrbit book and put the reader to sleep with the book open. The first connected sleep saves your place. If you read offline, sleep again in that book on Wi-Fi. If both devices have moved, open **BookOrbit Sync** from the reading menu to compare positions.
 - On a saved Wi-Fi row, hold Down to change its type. Regular networks have priority over hotspot backups. Mark only trusted password-protected networks as Home.
-- From Home, run `python3 tools/ws397/usb.py "$PORT" --check --unmanaged --screen home.png` with pyserial and Pillow to verify the saved login and capture the framebuffer on a public build. Confirm the serial identity before opening a port. Opening it can reset the reader, including during first-boot validation.
+- From Home, run `python3 tools/ws397/usb.py "$PORT" --check --screen home.png` with pyserial and Pillow to verify the saved login and public update feed and capture the framebuffer on a public build. Confirm the serial identity before opening a port. Opening it can reset the reader, including during first-boot validation.
 
 ## Set up Wi-Fi from a phone
 
@@ -34,15 +34,13 @@ The simulator checks screen images, statistics uploads, backups and Wi-Fi onboar
 
 Tap BOOT to cancel. The code is private, changes on each attempt and expires after five minutes. A failed join leaves the previous entry intact. For an open network, a full list or manual entry, use **WiFi Networks**. Hold Up on a saved row to forget it. The reader stores up to eight networks.
 
-## Managed builds
+## Signed GitHub updates
 
-Public builds have no update endpoint, owner identity or update key. Use USB for these builds. The built-in HTTPS trust anchor is ISRG Root X1. Check your certificate chain and device clock. Use the public build only with a server that supports this chain.
+Starting with 0.2.2, every reader uses the same public application. Keep the configured card when upgrading. A new card needs its own BookOrbit setup in Settings. The firmware never imports credentials from a different service. Device reports go only to the configured HTTPS BookOrbit server when explicitly confirmed. That server must implement `/reader/ws397/support`. BookOrbit TLS uses ISRG Root X1.
 
-For a private deployment, install Python `cryptography` and run `python3 tools/ws397/profile.py "$HTTPS_ORIGIN" "$LOGIN" "$PUBLIC_KEY_PEM"` in an isolated clone. This generates the ignored header `src/network/Ws397Local.h`. It takes a public P-256 key. Keep signing keys and credentials outside the source tree. A matching saved KOReader account can seed BookOrbit on first setup. Use `CROSSINK_RELEASE_VERSION="$(cat tools/ws397/VERSION)" pio run -e ws397` and keep the resulting application private.
+The updater uses the ESP certificate bundle for [the public feed](https://raw.githubusercontent.com/prateek/crosspoint-reader/ws397-ota/stable.json) and versioned GitHub release assets. No account headers travel with those requests. An empty object means there is no stable update. The app verifies the board, stable channel, numeric version, P-256 signature, size and SHA-256 before switching slots. The bootloader retains the previous slot until startup validation succeeds.
 
-A managed server authenticates the BookOrbit account for `/reader/ws397/stable.json`, digest-named binary downloads and opt-in hardware reports. An empty JSON object indicates no update. Sign the LF-terminated fields `board`, `channel`, `version`, `size` and `sha256` in that order with ECDSA/SHA-256. Encode the DER signature as lowercase hex in `signature`. The device checks the stable channel, WS397 target, newer numeric version, signature, size and digest before switching slots.
-
-Automatic installation runs during sleep sync at most once a day, on a Home network with external power and at least 30% charge. The bootloader retains the previous slot until the new application validates startup. Manually check offline reading, power, Wi-Fi recovery and interrupted updates on real hardware for each new release.
+Automatic installation runs during BookOrbit sleep sync at most daily, on a Home network with external power and at least 30% charge. Manual **Check for Updates** uses the same feed. Older firmware with a different feed needs a one-time installation of the public app using USB or an update signed by the old operator.
 
 ## Upstream review
 
@@ -50,9 +48,11 @@ Automatic installation runs during sleep sync at most once a day, on a Home netw
 
 ## Tag policy
 
-1. Bump the numeric version in [VERSION](tools/ws397/VERSION). Record upstream and SDK revisions. Run the public checks and verify the built image.
-2. Publish an annotated, immutable SDK tag `ws397-sdk-vX.Y.Z-rc.N` first. Pin that commit here. Tag the tested application commit `ws397-vX.Y.Z-rc.N`. Push only the intended tag. The tag workflow runs the integration suite. Mark any GitHub candidate release as a prerelease.
-3. Record hardware results against the SHA-256 of the exact deployed application. Check the panel and rocker, battery sleep and wake, card, offline reading, BookOrbit download and two-way sync, network switching, interrupted transfer and first-boot rollback.
-4. Stable tags `ws397-sdk-vX.Y.Z` and `ws397-vX.Y.Z` require completed qualification and explicit approval. Never retarget a published tag or rebuild an approved private image. A GitHub tag does not publish an OTA update. The private operator signs and promotes the tested digest separately.
+1. Update [VERSION](tools/ws397/VERSION) and [CHANGELOG.md](CHANGELOG.md) on `ws397`. When the SDK changes, publish its annotated tag first and update both the submodule and [SDK_TAG](tools/ws397/SDK_TAG). Reuse the tag while its source stays pinned.
+2. Open [WS397 reader](https://github.com/prateek/crosspoint-reader/actions/workflows/ws397.yml), select **Run workflow** on `ws397` and enter a fresh candidate tag such as `ws397-v0.2.2-rc.1`. Leaving the field empty runs checks only. An annotated candidate tag pushed directly also starts a release. GitHub builds once, tests the simulator, host and six isolated BookOrbit groups, then publishes the application, source revisions and checksums as a prerelease. Never move a published tag.
+3. Download all four assets. Verify with `sha256sum -c SHA256SUMS`. Test that exact application on hardware. Check the panel, rocker, USB, card, battery sleep and wake, offline reading, phone pairing, network fallback, BookOrbit download, two-way progress and sleep sync, interrupted download and update, and rollback. Keep account-specific evidence private.
+4. Open [WS397 stable release](https://github.com/prateek/crosspoint-reader/actions/workflows/ws397-stable.yml) on `ws397`. Enter the candidate tag and full application SHA-256. **verify** signs a candidate proof and leaves the feed unchanged. Only after explicit approval of this qualified digest, select **promote** and confirm the hardware checklist. The workflow rechecks the source, SDK tag, release job, asset hashes and version. It publishes those same bytes under `ws397-vX.Y.Z`, verifies the release, then updates `stable.json` on `ws397-ota`. Check the public feed after cache expiry.
 
-Use the WS397 workflow for this branch. The inherited upstream release workflows target different devices and distribution channels.
+The `ws397-signing` GitHub environment accepts only the `ws397` branch. Its `WS397_SIGNING_KEY` secret is a P-256 PEM key matching the [public verification key](src/network/Ws397ReleaseKey.h). Restrict writes to this branch and review changes to signing and workflows. Candidate builds never receive the key. Changing the verification key requires a migration signed with the previous key or a USB installation.
+
+Inherited upstream release workflows target other boards.

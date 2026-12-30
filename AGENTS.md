@@ -4,7 +4,7 @@
 
 Read [FORK.md](FORK.md) before changing a board profile, SDK pin, workflow or release. Work on `ws397` and track the CrossInk-Bookorbit upstream. Retain other projects' branches. Publish the SDK revision in its fork before pinning it here.
 
-Use the WS397 workflow and tag reviewed releases with annotated, immutable `ws397-vX.Y.Z-rc.N` or `ws397-vX.Y.Z` tags. Stable release and OTA promotion each require explicit approval. Record hardware checks separately from simulator and CI results. Public commits, logs, screenshots and artifacts must exclude private profiles, account data, service URLs, keys and temporary test controls.
+Use the WS397 workflow and tag reviewed releases with annotated, immutable `ws397-vX.Y.Z-rc.N` or `ws397-vX.Y.Z` tags. Stable release and OTA promotion each require explicit approval. Record hardware checks separately from simulator and CI results. Public commits, logs, screenshots and artifacts must exclude private profiles, account data, private service URLs, secret keys and temporary test controls. The public verification key and GitHub update URLs belong in source. Use the hosted candidate and stable workflows in FORK.md. Promote only the previously tested bytes.
 
 This is the canonical repo instruction file.
 `CLAUDE.md` should point here so Codex and Claude read the same guidance.

@@ -2,7 +2,7 @@
 
 This fork maintains the ESP32-S3-ePaper-3.97 on the `ws397` branch. It adds rocker controls, 20 MHz SDMMC, a BookOrbit home screen, saved network priorities, USB diagnostics and optional signed updates.
 
-**Start with the [WS397 build, controls and release policy](FORK.md).** [Candidate tags](https://github.com/prateek/crosspoint-reader/tags) identify test builds. Public builds have no private service configuration. Use [WS397 reader](https://github.com/prateek/crosspoint-reader/actions/workflows/ws397.yml) for build results.
+**Start with the [WS397 build, controls and release policy](FORK.md).** [Candidate tags](https://github.com/prateek/crosspoint-reader/tags) identify test builds. From 0.2.2 onward the [public application](https://github.com/prateek/crosspoint-reader/releases) reads account settings from the card and checks GitHub for signed stable updates. Use [WS397 reader](https://github.com/prateek/crosspoint-reader/actions/workflows/ws397.yml) for build results.
 
 ## Upstream documentation
 

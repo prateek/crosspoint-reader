@@ -1,0 +1,47 @@
+name: WS397 stable release
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Tested public tag, e.g. ws397-v1.2.3-rc.1
+        type: string
+        required: true
+      sha256:
+        description: Full SHA-256 of that application image
+        required: true
+        type: string
+      operation:
+        description: Verify only or approve this exact image for stable OTA
+        type: choice
+        options: [verify, promote]
+        default: verify
+      qualified:
+        description: I completed the hardware checklist on this exact SHA-256
+        type: boolean
+        default: false
+permissions: {}
+concurrency:
+  group: ws397-stable
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'prateek/crosspoint-reader' && github.ref == 'refs/heads/ws397'
+    runs-on: ubuntu-24.04
+    environment: ws397-signing
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate release evidence and sign the selected channel
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          OPERATION: ${{ inputs.operation }}
+          APPROVED_SHA256: ${{ inputs.sha256 }}
+          QUALIFIED: ${{ inputs.qualified }}
+          WS397_SIGNING_KEY: ${{ secrets.WS397_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ws397/publish.py promote
